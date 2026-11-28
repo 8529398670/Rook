@@ -229,6 +229,8 @@ func TestHintIsALegalMove( t *testing.T ) {
 	hub , store , _ := testHub( t )
 	person := testUser( t , store , "Ana" )
 	id := soloTable( t , hub , person )
+	on := true
+	if err := hub.SetTablePowers( id , person , TablePowers{ AllowHints: &on } ); err != nil { t.Fatal( err ) }
 	deadline := time.Now().Add( 10 * time.Second )
 	plays := 0
 	for plays < 5 && time.Now().Before( deadline ) {
@@ -236,13 +238,13 @@ func TestHintIsALegalMove( t *testing.T ) {
 		if view.Game.Turn != 0 {
 			// A bot may make it our turn between the view and the hint, so
 			// out of turn the only wrong answer is a different error.
-			if _ , err := hub.Hint( id , person ); err != nil && !errors.Is( err , game.ErrNotYourTurn ) {
+			if _ , err := hub.Hint( id , person , false ); err != nil && !errors.Is( err , game.ErrNotYourTurn ) {
 				t.Fatalf( "hint out of turn: %v" , err )
 			}
 			time.Sleep( 2 * time.Millisecond )
 			continue
 		}
-		hint , err := hub.Hint( id , person )
+		hint , err := hub.Hint( id , person , false )
 		if err != nil { t.Fatal( err ) }
 		// Taking the hint must always be accepted.
 		switch hint.Kind {

@@ -420,6 +420,11 @@ type setTableTrickPauseIn struct {
 	trickPauseRequest
 }
 
+type setTablePowersIn struct {
+	pathTableID
+	tablePowersRequest
+}
+
 type getGameIn struct {
 	pathGameID
 }

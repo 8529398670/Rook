@@ -147,6 +147,14 @@ const Table = {
     Dom.get( "menu-observers" ).addEventListener( "change" , function ( event ) {
       Table.act( Api.setObservers( Table.id , event.target.checked ) );
     } );
+    // The owner's switches for reshuffles, hints and undo at this table.
+    [ [ "menu-allow-reshuffle" , "allow_reshuffle" ] , [ "menu-allow-hints" , "allow_hints" ] , [ "menu-allow-undo" , "allow_undo" ] ].forEach( function ( pair ) {
+      Dom.get( pair[ 0 ] ).addEventListener( "change" , function ( event ) {
+        const powers = {};
+        powers[ pair[ 1 ] ] = event.target.checked;
+        Table.act( Api.setTablePowers( Table.id , powers ) );
+      } );
+    } );
     Dom.all( "[data-share-copy]" ).forEach( function ( button ) {
       button.addEventListener( "click" , function () {
         Dom.copy( Dom.get( button.getAttribute( "data-share-copy" ) ) , Dom.get( "share-copied" ) );
@@ -905,6 +913,12 @@ const Table = {
         Links.fillPauses( pause , view.trick_pause_default );
         pause.value = String( view.trick_pause_table || 0 );
       }
+      // Reshuffles, hints and undo here: the owner's switches too, all off
+      // for a new table.
+      [ [ "menu-allow-reshuffle" , "allow_reshuffle" ] , [ "menu-allow-hints" , "allow_hints" ] , [ "menu-allow-undo" , "allow_undo" ] ].forEach( function ( pair ) {
+        Dom.show( Dom.get( pair[ 0 ] + "-row" ) , canPause );
+        Dom.get( pair[ 0 ] ).checked = Boolean( view[ pair[ 1 ] ] );
+      } );
       // Auto play: for a seated player, once the cards are being played.
       const playing = Boolean( view.game ) && view.game.phase === "playing" && view.status === "playing";
       Dom.show( Dom.get( "menu-auto-play-row" ) , view.you >= 0 && Boolean( view.game ) && view.status !== "waiting" );

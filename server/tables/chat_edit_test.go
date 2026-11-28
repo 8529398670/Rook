@@ -120,11 +120,17 @@ func TestCanUndoIsForPlayersAtTheirOwnTable( t *testing.T ) {
 		t.Fatalf( "a plain player can rewind" )
 	}
 	ana.CanUndo , ben.CanUndo = true , true
-	if rewind( Viewer{ User: ana } ) == false || hub.IsSeated( id , ana.ID ) == false {
+	// The account grant is not enough: the table's owner has to allow it.
+	if rewind( Viewer{ User: ana } ) || hub.MayRewind( id , ana.ID ) {
+		t.Fatalf( "a player can rewind at a table that does not allow undo" )
+	}
+	on := true
+	if err := hub.SetTablePowers( id , ana , TablePowers{ AllowUndo: &on } ); err != nil { t.Fatal( err ) }
+	if rewind( Viewer{ User: ana } ) == false || hub.MayRewind( id , ana.ID ) == false {
 		t.Fatalf( "a seated player with can_undo cannot rewind" )
 	}
 	// Watching someone else's table is not enough.
-	if rewind( Viewer{ User: ben } ) || hub.IsSeated( id , ben.ID ) {
+	if rewind( Viewer{ User: ben } ) || hub.MayRewind( id , ben.ID ) {
 		t.Fatalf( "a watcher with can_undo can rewind" )
 	}
 	// Admins can, anywhere.

@@ -1368,6 +1368,7 @@ errors:
   no_such_link: "That link doesn't lead to an open table any more."
   seats_full: "Every seat is taken."
   hints_off: "Hints aren't switched on for you."
+  not_allowed_here: "This table's owner hasn't switched that on here."
   bad_bot_level: "Pick Easy, Normal, Skilled, Hard, Expert or Master."
   bad_avatar: "Pick an icon and color from the list."
   bad_pin: "A PIN is 4 to 8 digits."
@@ -1548,6 +1549,14 @@ pin:
   is_set: "A PIN is set."
   not_set: "No PIN set."
   saved: "PIN saved."
+
+table_powers:
+  reshuffle: "Allow reshuffles"
+  reshuffle_help: "Lets players here deal their hand again before they bid, if an admin has given them reshuffles. Off by default."
+  hints: "Allow hints"
+  hints_help: "Lets players here use the hint button, if an admin has given them hints. Off by default."
+  undo: "Allow undo"
+  undo_help: "Lets players here step back through the moves, if an admin has given them undo. Off by default."
 
 trick_pause:
   heading: "Pause after each trick"

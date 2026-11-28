@@ -8364,6 +8364,88 @@
         ]
       }
     },
+    "/api/tables/{table_id}/powers": {
+      "post": {
+        "operationId": "post_api_tables_table_id_powers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "table_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow_hints": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "allow_reshuffle": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "allow_undo": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Set table powers",
+        "tags": [
+          "Tables"
+        ]
+      }
+    },
     "/api/tables/{table_id}/record": {
       "get": {
         "operationId": "get_api_tables_table_id_record",

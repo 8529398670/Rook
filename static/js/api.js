@@ -239,6 +239,7 @@ const Api = {
   resume( id )                 { return this.post( this.tablePath( id , "resume" ) ); },
   setObservers( id , seeAll )  { return this.post( this.tablePath( id , "observers" ) , { see_all: seeAll } ); },
   setTrickPause( id , ms )     { return this.post( this.tablePath( id , "trick-pause" ) , { ms: ms } ); },
+  setTablePowers( id , powers ) { return this.post( this.tablePath( id , "powers" ) , powers ); },
   sit( id , seat )             { return this.post( this.tablePath( id , "sit" ) , { seat: seat } ); },
   leave( id )                  { return this.post( this.tablePath( id , "leave" ) ); },
   addBot( id , seat , level )  { return this.post( this.tablePath( id , "bot" ) , { seat: seat , level: level } ); },

@@ -495,7 +495,17 @@ func ( table *Table ) firstBidder( dealer int ) ( seat int ) {
 // cannot go on with a chair empty) or held by an admin. The move is
 // recorded in the table's history, which is what undo replays.
 func ( hub *Hub ) play( id string , user *models.User , action Action ) ( err error ) {
+	err = hub.playIf( id , user , action , nil )
+	return
+}
+
+// playIf is play with one more test, run with the table locked before the
+// move: a non-nil error from allowed refuses it.
+func ( hub *Hub ) playIf( id string , user *models.User , action Action , allowed func( table *Table ) error ) ( err error ) {
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
+		if allowed != nil {
+			if fn_err = allowed( table ); fn_err != nil { return }
+		}
 		seat , fn_err := table.seated( user )
 		if fn_err != nil { return }
 		if table.Game == nil {
@@ -542,9 +552,13 @@ func ( hub *Hub ) Play( id string , user *models.User , card_id string ) ( err e
 }
 
 // Reshuffle deals the hand again, for a player who has not bid or passed in
-// it yet. The route checks that they may.
-func ( hub *Hub ) Reshuffle( id string , user *models.User ) ( err error ) {
-	err = hub.play( id , user , Action{ Kind: ActionReshuffle } )
+// it yet. The route checks the person was given reshuffles; this checks the
+// table's owner allows them here (an admin needs neither).
+func ( hub *Hub ) Reshuffle( id string , user *models.User , admin bool ) ( err error ) {
+	err = hub.playIf( id , user , Action{ Kind: ActionReshuffle } , func( table *Table ) ( fn_err error ) {
+		if admin == false && table.AllowReshuffle == false { fn_err = ErrNotAllowedHere }
+		return
+	} )
 	return
 }
 

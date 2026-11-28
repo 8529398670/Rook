@@ -332,6 +332,30 @@ func ( hub *Hub ) SetTrickPause( id string , user *models.User , ms int ) ( err 
 	return
 }
 
+// TablePowers is a change to a table's owner switches: a nil field is left
+// as it is, so one call can flip a single switch.
+type TablePowers struct {
+	AllowReshuffle *bool `json:"allow_reshuffle,omitempty"`
+	AllowHints     *bool `json:"allow_hints,omitempty"`
+	AllowUndo      *bool `json:"allow_undo,omitempty"`
+}
+
+// SetTablePowers flips the table's reshuffle, hint and undo switches. Like
+// SetTrickPause it is the owner's setting: only the table's creator or host
+// may change it; a nil user is an admin, who may change any table's.
+func ( hub *Hub ) SetTablePowers( id string , user *models.User , powers TablePowers ) ( err error ) {
+	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
+		if user != nil {
+			if fn_err = table.mayManage( user , false ); fn_err != nil { return }
+		}
+		if powers.AllowReshuffle != nil { table.AllowReshuffle = *powers.AllowReshuffle }
+		if powers.AllowHints != nil { table.AllowHints = *powers.AllowHints }
+		if powers.AllowUndo != nil { table.AllowUndo = *powers.AllowUndo }
+		return
+	} )
+	return
+}
+
 // ByCode finds the table a join or watch link points at.
 func ( hub *Hub ) ByCode( code string , watch bool ) ( id string , err error ) {
 	err = ErrNoSuchLink
@@ -392,6 +416,17 @@ func ( hub *Hub ) IsSeated( id string , user_id uint64 ) ( result bool ) {
 	if table == nil { return }
 	table.mu.Lock()
 	result = table.seatOf( user_id ) >= 0
+	table.mu.Unlock()
+	return
+}
+
+// MayRewind reports whether user_id, a player and not an admin, may use the
+// move history at table id: they sit there and its owner allows undo.
+func ( hub *Hub ) MayRewind( id string , user_id uint64 ) ( result bool ) {
+	table := hub.table( id )
+	if table == nil { return }
+	table.mu.Lock()
+	result = table.AllowUndo && table.seatOf( user_id ) >= 0
 	table.mu.Unlock()
 	return
 }

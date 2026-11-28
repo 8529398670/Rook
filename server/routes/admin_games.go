@@ -12,6 +12,7 @@ import (
 	db "rook/server/db"
 	models "rook/server/models"
 	security "rook/server/security"
+	tables "rook/server/tables"
 )
 
 // Admin powers over games: step back and forth through a table's moves, put
@@ -36,6 +37,11 @@ type settingsRequest struct {
 
 type trickPauseRequest struct {
 	MS        int    `json:"ms,omitempty"`
+	CSRFToken string `json:"csrf_token,omitempty"`
+}
+
+type tablePowersRequest struct {
+	tables.TablePowers
 	CSRFToken string `json:"csrf_token,omitempty"`
 }
 
@@ -130,6 +136,23 @@ func ( handlers *Handlers ) SetTableTrickPause( c fiber.Ctx , in *setTableTrickP
 	var user *models.User
 	if actor != nil && actor.IsAdmin() == false { user = actor.User }
 	err = handlers.tableResult( c , id , handlers.Hub.SetTrickPause( id , user , body.MS ) )
+	return
+}
+
+// SetTablePowers is the table's creator or host (or an admin) switching
+// reshuffles, hints and undo on or off at this table. Each is off for a new
+// table, and a player still needs the power on their account to use it.
+// Fields left out stay as they are.
+//
+// @route("POST /api/tables/{table_id}/powers", summary="Set table powers", tag="Tables",
+// )
+func ( handlers *Handlers ) SetTablePowers( c fiber.Ctx , in *setTablePowersIn ) ( err error ) {
+	body := in.tablePowersRequest
+	id := c.Params( "table_id" )
+	actor := security.ActorFrom( c )
+	var user *models.User
+	if actor != nil && actor.IsAdmin() == false { user = actor.User }
+	err = handlers.tableResult( c , id , handlers.Hub.SetTablePowers( id , user , body.TablePowers ) )
 	return
 }
 
@@ -314,11 +337,11 @@ func ( handlers *Handlers ) isOwner( c fiber.Ctx ) ( result bool ) {
 
 // RequireRewind guards a table's move history: undo, redo, reset, resume.
 // Admins may use it at any table; a player an admin gave can_undo to, only
-// at a table they are sitting at.
+// at a table they are sitting at whose owner allows undo.
 func ( handlers *Handlers ) RequireRewind( c fiber.Ctx ) ( err error ) {
 	actor := security.ActorFrom( c )
 	allowed := actor != nil && ( actor.IsAdmin() ||
-		( actor.User.CanUndo && handlers.Hub.IsSeated( c.Params( "table_id" ) , actor.User.ID ) ) )
+		( actor.User.CanUndo && handlers.Hub.MayRewind( c.Params( "table_id" ) , actor.User.ID ) ) )
 	if allowed == false {
 		err = apidoc.Refuse( c , fiber.StatusForbidden , "forbidden" , apidoc.CodeNotAdmin )
 		return

@@ -788,6 +788,11 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.PlayCard , handlers.Guard.RequireLogin )
+	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/powers" , apidoc.Op{
+		Summary: "Set table powers",
+		Tag: "Tables",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.SetTablePowers , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}/record" , apidoc.Op{
 		Summary: "Get record",
 		Tag: "Tables",

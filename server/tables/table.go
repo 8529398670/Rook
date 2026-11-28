@@ -69,6 +69,8 @@ const (
 	ErrMessageSelf    Error = "cannot_message_self"
 	ErrInviteSelf     Error = "cannot_invite_self"
 	ErrNoSeatFor      Error = "no_seat_for_invite"
+	// ErrNotAllowedHere: the table's owner has not switched this on here.
+	ErrNotAllowedHere Error = "not_allowed_here"
 
 	// errStale is internal: a delayed bot move found the table had moved on.
 	errStale Error = "stale"
@@ -214,6 +216,13 @@ type Table struct {
 	// TrickPauseMS is this table's own pause after a finished trick, set by
 	// an admin; 0 follows the app-wide setting.
 	TrickPauseMS int `json:"trick_pause_ms,omitempty"`
+	// AllowReshuffle, AllowHints and AllowUndo are the table owner's
+	// switches, all off for a new table. A player needs the power on their
+	// account (an admin gives it) and the switch on here; admins need
+	// neither. Tables saved before these existed load with all three off.
+	AllowReshuffle bool `json:"allow_reshuffle,omitempty"`
+	AllowHints     bool `json:"allow_hints,omitempty"`
+	AllowUndo      bool `json:"allow_undo,omitempty"`
 	// Archives maps each game played here (by where it starts in Log) to
 	// its row in the game history. See archive.go.
 	Archives map[ string ]ArchiveRef `json:"archives,omitempty"`

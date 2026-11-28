@@ -152,9 +152,10 @@ func ( hub *Hub ) scheduleBot( table *Table ) {
 }
 
 // Hint is a bot's choice, at the person's hint level, for their seat, offered rather than
-// made. The route checks the person is allowed hints; this checks it is
+// made. The route checks the person was given hints; this checks the
+// table's owner allows them here (an admin needs neither) and that it is
 // their move. The search runs on a copy, after the table is unlocked.
-func ( hub *Hub ) Hint( id string , user *models.User ) ( action Action , err error ) {
+func ( hub *Hub ) Hint( id string , user *models.User , admin bool ) ( action Action , err error ) {
 	table := hub.table( id )
 	if table == nil {
 		err = ErrNoSuchTable
@@ -164,6 +165,8 @@ func ( hub *Hub ) Hint( id string , user *models.User ) ( action Action , err er
 	seat := table.seatOf( user.ID )
 	var snapshot *game.State
 	switch {
+	case admin == false && table.AllowHints == false:
+		err = ErrNotAllowedHere
 	case seat < 0:
 		err = ErrNotSeated
 	case table.Game == nil:

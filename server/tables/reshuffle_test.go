@@ -38,13 +38,23 @@ func TestReshuffleIsAMoveUndoCanStepOver( t *testing.T ) {
 		t.Fatalf( "a player without can_reshuffle is offered it" )
 	}
 	ana.CanReshuffle = true
+	// The account grant is not enough: the table's owner has to allow it.
+	view , _ = hub.View( id , Viewer{ User: ana } , ViewOptions{} )
+	if view.CanReshuffle {
+		t.Fatalf( "reshuffle offered at a table that does not allow it" )
+	}
+	if err = hub.Reshuffle( id , ana , false ); !errors.Is( err , ErrNotAllowedHere ) {
+		t.Fatalf( "reshuffle at a table that does not allow it: %v" , err )
+	}
+	on := true
+	if err = hub.SetTablePowers( id , ana , TablePowers{ AllowReshuffle: &on } ); err != nil { t.Fatal( err ) }
 	view , _ = hub.View( id , Viewer{ User: ana } , ViewOptions{} )
 	if view.CanReshuffle == false {
 		t.Fatalf( "Ana has not bid yet and may reshuffle" )
 	}
 	hand := slices.Clone( view.Game.Hand )
 
-	if err = hub.Reshuffle( id , ana ); err != nil { t.Fatal( err ) }
+	if err = hub.Reshuffle( id , ana , false ); err != nil { t.Fatal( err ) }
 	view , _ = hub.View( id , Viewer{ User: ana } , ViewOptions{} )
 	if view.Game.HandNumber != 1 || view.Game.Turn != 1 || len( view.Game.Auction ) != 0 || slices.Equal( view.Game.Hand , hand ) {
 		t.Fatalf( "after the reshuffle: hand %d turn %d auction %+v" , view.Game.HandNumber , view.Game.Turn , view.Game.Auction )
@@ -70,7 +80,7 @@ func TestReshuffleIsAMoveUndoCanStepOver( t *testing.T ) {
 
 	// Once Ben bids on the new cards he may not reshuffle them.
 	if err = hub.Bid( id , ben , 70 ); err != nil { t.Fatal( err ) }
-	if err = hub.Reshuffle( id , ben ); !errors.Is( err , game.ErrAlreadyBid ) {
+	if err = hub.Reshuffle( id , ben , false ); !errors.Is( err , game.ErrAlreadyBid ) {
 		t.Fatalf( "reshuffle after bidding: %v" , err )
 	}
 }

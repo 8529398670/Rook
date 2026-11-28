@@ -69,8 +69,9 @@ func ( handlers *Handlers ) ContinueHand( c fiber.Ctx , in *continueHandIn ) ( e
 	return
 }
 
-// Reshuffle deals the hand again, for an admin or a player given
-// can_reshuffle, before they have bid or passed in it.
+// Reshuffle deals the hand again, for an admin, or a player given
+// can_reshuffle at a table whose owner allows reshuffles, before they have
+// bid or passed in it.
 //
 // @route("POST /api/tables/{table_id}/reshuffle", summary="Reshuffle", tag="Tables",
 // )
@@ -81,7 +82,7 @@ func ( handlers *Handlers ) Reshuffle( c fiber.Ctx , in *reshuffleIn ) ( err err
 		return
 	}
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Reshuffle( id , actor.User ) )
+	err = handlers.tableResult( c , id , handlers.Hub.Reshuffle( id , actor.User , actor.IsAdmin() ) )
 	return
 }
 
@@ -104,7 +105,8 @@ func ( handlers *Handlers ) SetAutoPlay( c fiber.Ctx , in *setAutoPlayIn ) ( err
 }
 
 // GetHint is the hint button: the move a bot would make in your seat, for
-// players an admin has given hints to. It suggests; the player decides --
+// players an admin has given hints to, at a table whose owner allows hints
+// (an admin's own hints work at any table). It suggests; the player decides --
 // the page shows it, then highlights it, then plays it only if asked.
 //
 // @route("GET /api/tables/{table_id}/hint", summary="Get hint", tag="Tables",
@@ -115,7 +117,8 @@ func ( handlers *Handlers ) GetHint( c fiber.Ctx , in *getHintIn ) ( err error )
 		err = forbidden( c , "hints_off" )
 		return
 	}
-	action , hint_err := handlers.Hub.Hint( c.Params( "table_id" ) , user )
+	actor := security.ActorFrom( c )
+	action , hint_err := handlers.Hub.Hint( c.Params( "table_id" ) , user , actor != nil && actor.IsAdmin() )
 	if hint_err != nil {
 		err = handlers.tableError( c , hint_err )
 		return

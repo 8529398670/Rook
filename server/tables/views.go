@@ -110,6 +110,10 @@ type TableView struct {
 	// bid or passed.
 	CanReshuffle bool `json:"can_reshuffle"`
 	ObserversSeeAll bool `json:"observers_see_all"`
+	// The table owner's switches (see Table.AllowReshuffle), for the menu.
+	AllowReshuffle bool `json:"allow_reshuffle"`
+	AllowHints     bool `json:"allow_hints"`
+	AllowUndo      bool `json:"allow_undo"`
 
 	// How long a finished trick stays before it is swept away, in ms:
 	// TrickPause is what this table uses; TrickPauseTable is its own choice
@@ -220,6 +224,9 @@ func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view
 		IsAdmin:         viewer.Admin,
 		Held:            table.Held,
 		ObserversSeeAll: table.ObserversSeeAll,
+		AllowReshuffle:  table.AllowReshuffle,
+		AllowHints:      table.AllowHints,
+		AllowUndo:       table.AllowUndo,
 		ChatOff:         settings.TableChatOff,
 		TrickPause:        table.trickPause( settings.TrickPause() ),
 		TrickPauseTable:   table.TrickPauseMS,
@@ -228,7 +235,7 @@ func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view
 	if viewer.User != nil {
 		view.IsHost = table.HostID == viewer.User.ID
 		view.CanInvite = viewer.User.MayInvite()
-		view.CanHint = viewer.User.CanHint && you >= 0
+		view.CanHint = viewer.User.CanHint && ( table.AllowHints || viewer.Admin ) && you >= 0
 		if index := table.requestOf( viewer.User.ID ); index >= 0 {
 			view.MyRequest = table.Requests[ index ].Seat
 		}
@@ -241,7 +248,7 @@ func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view
 			} )
 		}
 	}
-	view.CanRewind = viewer.Admin || ( viewer.User != nil && viewer.User.CanUndo && you >= 0 )
+	view.CanRewind = viewer.Admin || ( viewer.User != nil && viewer.User.CanUndo && table.AllowUndo && you >= 0 )
 	if view.CanRewind {
 		view.Cursor = table.Cursor
 		view.Moves = len( table.Log )
@@ -249,7 +256,7 @@ func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view
 		view.CanRedo = table.Cursor < len( table.Log )
 	}
 	if you >= 0 && table.Game != nil && table.Held == false && table.emptySeats() == 0 &&
-		( viewer.Admin || ( viewer.User != nil && viewer.User.CanReshuffle ) ) {
+		( viewer.Admin || ( viewer.User != nil && viewer.User.CanReshuffle && table.AllowReshuffle ) ) {
 		state := table.Game
 		view.CanReshuffle = state.Phase == game.PhaseBidding && state.LastBid[ you ] == 0 && state.Passed[ you ] == false
 	}

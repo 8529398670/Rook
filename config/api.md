@@ -2393,6 +2393,7 @@ Revoke signup link
 | POST | [`/api/tables/{table_id}/leave`](#post-apitablestable_idleave) | Leave table | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/observers`](#post-apitablestable_idobservers) | Set table observers | browser session or API key, admins |
 | POST | [`/api/tables/{table_id}/play`](#post-apitablestable_idplay) | Play card | browser session or API key, anyone signed in |
+| POST | [`/api/tables/{table_id}/powers`](#post-apitablestable_idpowers) | Set table powers | browser session or API key, anyone signed in |
 | GET | [`/api/tables/{table_id}/record`](#get-apitablestable_idrecord) | Get record | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/redo`](#post-apitablestable_idredo) | Redo | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/reset`](#post-apitablestable_idreset) | Reset to | browser session or API key, anyone signed in |
@@ -2898,6 +2899,32 @@ Play card
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `card` | string | no |  |  |
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
+
+### POST /api/tables/{table_id}/powers
+
+Set table powers
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `table_id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `allow_hints` | boolean or null | no |  |  |
+| `allow_reshuffle` | boolean or null | no |  |  |
+| `allow_undo` | boolean or null | no |  |  |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 
 **Reply 200**: Success
