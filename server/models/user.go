@@ -87,6 +87,10 @@ type User struct {
 	PartnerBotOutbids bool `json:"partner_bot_outbids,omitempty"`
 	// Kind is KindPerson or KindService; empty is a person.
 	Kind string `json:"kind,omitempty"`
+	// SignsInOwner is a service account the owner lets make one-time login
+	// links for the owner (portal contract owner_sign_in, see portal.go).
+	// Only the owner turns it on or off.
+	SignsInOwner bool `json:"signs_in_owner,omitempty"`
 	// Themes is this person's own list on the Appearance screen; nil follows
 	// the app's defaults. ThemeID is the one they use. See themes.go.
 	// ThemesBuiltIns is which built-in themes that list has seen (themes.go).

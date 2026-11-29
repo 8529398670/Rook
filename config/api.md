@@ -805,6 +805,7 @@ may_sign_in true lets this key of yours ask POST /api/account/login-link for a o
 | POST | [`/api/admin/users/{user_id}/role`](#post-apiadminusersuser_idrole) | Admin set role | browser session or API key, admins |
 | GET | [`/api/admin/users/{user_id}/sessions`](#get-apiadminusersuser_idsessions) | An account's signed-in devices | browser session or API key, admins |
 | POST | [`/api/admin/users/{user_id}/sessions/{session_id}/revoke`](#post-apiadminusersuser_idsessionssession_idrevoke) | Sign out one of an account's devices | browser session or API key, admins |
+| POST | [`/api/admin/users/{user_id}/theme`](#post-apiadminusersuser_idtheme) | Give an account a theme | browser session or API key, admins |
 
 ### POST /api/admin/backgrounds
 
@@ -1201,7 +1202,7 @@ Set user disabled
 
 Set when an account expires
 
-expires_at is when the account stops working (RFC 3339), or null for never. Once it passes the account counts as disabled: sign-in, its sessions and its keys stop. It must be in the future. The owner's account never expires.
+expires_at is when the account stops working (RFC 3339), or null for never. Once it passes the account counts as disabled: sign-in, its sessions and its keys stop. It must be in the future. The owner's account never expires, and nobody sets their own.
 
 |  |  |
 |---|---|
@@ -1423,6 +1424,37 @@ Sign out one of an account's devices
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
+### POST /api/admin/users/{user_id}/theme
+
+Give an account a theme
+
+Put one theme (the Theme schema) on another account and make it the one it uses. It starts from the list the account sees now (its own, else the defaults, else the built-in ones), replaces the theme with the same id or adds it at the end (at most 40), and saves that as the account's own list. Only the owner does this to an admin, and nobody to the owner.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `user_id` | path | integer | yes | at least 1 | The account's id, from GET /api/admin/users. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `theme` | [`Theme`](#theme) | yes |  | The theme to put on the account and make its pick, in the Theme schema. One with the same id replaces it. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+| `theme_id` | string | yes |  | The theme the account now uses. |
+
 ## Owner
 
 | Method | Path | Summary | Who may call |
@@ -1439,6 +1471,8 @@ Sign out one of an account's devices
 | GET | [`/api/owner/portal`](#get-apiownerportal) | ProjectPortal's accounts | browser session only, the owner |
 | POST | [`/api/owner/portal/connect`](#post-apiownerportalconnect) | Connect ProjectPortal | browser session only, the owner |
 | POST | [`/api/owner/portal/disconnect`](#post-apiownerportaldisconnect) | Disconnect ProjectPortal | browser session only, the owner |
+| POST | [`/api/owner/portal/owner-sign-in`](#post-apiownerportalowner-sign-in) | Let ProjectPortal sign you in | browser session only, the owner |
+| POST | [`/api/portal/owner-login-link`](#post-apiportalowner-login-link) | A login link for the owner, for ProjectPortal | API key only, admins |
 
 ### GET /api/owner/logs/days
 
@@ -1645,7 +1679,7 @@ The service accounts ProjectPortal works through, each with its live keys and wh
 
 Connect ProjectPortal
 
-Makes the service account named name (ProjectPortal when left out) if there is none, and one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.
+Makes the service account named name (ProjectPortal when left out) if there is none, and one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links for other admins. owner_sign_in true also lets it sign you, the owner, in. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.
 
 |  |  |
 |---|---|
@@ -1659,6 +1693,7 @@ Makes the service account named name (ProjectPortal when left out) if there is n
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `days` | integer | yes | 1 to 365 | How long the key lasts, in days. |
 | `name` | string | no | 1 to 80 characters; default `ProjectPortal` | The service account's name. Left out: ProjectPortal. |
+| `owner_sign_in` | boolean or null | no |  | true lets the account sign you, the owner, in (owner_sign_in); false stops it. Left out: unchanged. |
 
 **Reply 201**: Success
 
@@ -1686,6 +1721,50 @@ Revokes every key of the service account user_id, and with them every key and li
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 | `revoked` | integer | yes |  | Its keys revoked. The keys and links they made went with them. |
+
+### POST /api/owner/portal/owner-sign-in
+
+Let ProjectPortal sign you in
+
+on true lets the service account user_id make one-time, 15-minute login links for you, the owner, so Join and Open in ProjectPortal sign you in as yourself. on false stops it. Links it already made still work until used or expired; Disconnect voids them.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `on` | boolean | yes |  | true lets it make one-time login links for you; false stops it. |
+| `user_id` | integer | yes | at least 1 | The service account. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+
+### POST /api/portal/owner-login-link
+
+A login link for the owner, for ProjectPortal
+
+Only a service account's key, and only once the owner switched on "Sign me in from ProjectPortal" for that account (403 otherwise). Answers a login link for the owner that works once, for 15 minutes, and user_id, the owner's id here. Two-factor sign-in still asks for a code.
+
+|  |  |
+|---|---|
+| Who may call | API key only, admins |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
 
 ## Monitoring
 
@@ -3503,6 +3582,7 @@ The shapes the routes above refer to by name.
 | `display_name` | string | yes |  |  |
 | `id` | integer | yes |  |  |
 | `keys` | array of object | yes |  | Its live keys, newest first (API key rows). |
+| `signs_in_owner` | boolean | yes |  | Whether it may sign you, the owner, in (owner_sign_in). |
 
 ### PruneResult
 

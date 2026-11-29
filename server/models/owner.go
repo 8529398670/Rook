@@ -58,6 +58,10 @@ var (
 	// take your own admin rights away, or sign you out.
 	ErrRoleSelf = errors.New( "you cannot change your own role" )
 
+	// ErrExpirySelf is the refusal for setting your own account's expiry:
+	// whoever set it would be undone by the person it was meant to stop.
+	ErrExpirySelf = errors.New( "you cannot change when your own account expires" )
+
 )
 
 // ownerIDTx reads the marker inside the caller's transaction. Zero means no

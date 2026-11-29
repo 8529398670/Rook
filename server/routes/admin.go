@@ -148,7 +148,7 @@ func ( handlers *Handlers ) CreateUser( c fiber.Ctx , in *createUserIn ) ( err e
 		err = serverError( c )
 		return
 	}
-	credential , token_err := models.IssueLoginTokenByKey( handlers.Store , user.ID , ttl , security.ActorFrom( c ).KeyID() )
+	credential , token_err := models.IssueLoginTokenByKey( handlers.Store , user.ID , ttl , security.ActorFrom( c ).LineageKey() )
 	if token_err != nil {
 		err = serverError( c )
 		return
@@ -197,7 +197,7 @@ func ( handlers *Handlers ) ReissueLogin( c fiber.Ctx , in *reissueLoginIn ) ( e
 	ttl , ok , err := loginLinkTTL( c , in.loginLinkRequest , handlers.Config.LoginTokenTTL )
 	if ok == false { return }
 
-	credential , token_err := models.IssueLoginTokenByKey( handlers.Store , user_id , ttl , actor.KeyID() )
+	credential , token_err := models.IssueLoginTokenByKey( handlers.Store , user_id , ttl , actor.LineageKey() )
 	if errors.Is( token_err , models.ErrServiceAccount ) {
 		err = serviceAccountRefusal()
 		return
@@ -324,7 +324,7 @@ type setUserExpiryIn struct {
 // @route("POST /api/admin/users/{user_id}/expiry", summary="Set when an account expires", tag="Admin", role=ADMIN, use=[handlers.RequireAccountAdmin],
 //     description="expires_at is when the account stops working (RFC 3339), or null for never. Once it "
 //         "passes the account counts as disabled: sign-in, its sessions and its keys stop. It must be in "
-//         "the future. The owner's account never expires.",
+//         "the future. The owner's account never expires, and nobody sets their own.",
 // )
 func ( handlers *Handlers ) SetUserExpiry( c fiber.Ctx , in *setUserExpiryIn ) ( err error ) {
 	var body setExpiryRequest
@@ -337,6 +337,9 @@ func ( handlers *Handlers ) SetUserExpiry( c fiber.Ctx , in *setUserExpiryIn ) (
 	switch {
 	case errors.Is( set_err , models.ErrExpiryPast ):
 		err = badRequest( c , set_err.Error() )
+		return
+	case errors.Is( set_err , models.ErrExpirySelf ):
+		err = refuse( fiber.StatusForbidden , set_err.Error() )
 		return
 	case errors.Is( set_err , models.ErrOwnerProtected ):
 		err = apidoc.Refuse( c , fiber.StatusForbidden , "the owner's account cannot expire" , apidoc.CodeOwnerProtected )

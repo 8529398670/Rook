@@ -209,7 +209,7 @@ func ( handlers *Handlers ) CreateMyLoginLink( c fiber.Ctx , in *createMyLoginLi
 	}
 	ttl , ok , err := loginLinkTTL( c , in.loginLinkRequest , ceiling )
 	if ok == false { return }
-	credential , token_err := models.IssueLoginTokenByKey( handlers.Store , actor.User.ID , ttl , actor.KeyID() )
+	credential , token_err := models.IssueLoginTokenByKey( handlers.Store , actor.User.ID , ttl , actor.LineageKey() )
 	if token_err != nil {
 		err = serverError( c )
 		return
@@ -276,5 +276,7 @@ func ( handlers *Handlers ) capabilities() ( result []string ) {
 	result = append( result , "error_codes" )
 	if keys { result = append( result , "key_rotation" ) }
 	result = append( result , "admin_sessions" )
+	if keys { result = append( result , "owner_sign_in" ) }
+	result = append( result , "user_theme" )
 	return
 }

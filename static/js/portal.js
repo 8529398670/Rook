@@ -2,7 +2,8 @@
 // contract v3). ProjectPortal works through a service account of its own,
 // never the owner's key: Connect makes that account (when there is none by
 // the name given) and one admin key for it that may make keys and never
-// sign-in links, shown once. The status lists its live keys and when they
+// sign-in links (except the owner's own, when the owner switches on
+// owner_sign_in), shown once. The status lists its live keys and when they
 // expire, and Disconnect revokes them all, and with them everything they
 // made.
 //
@@ -58,6 +59,20 @@ const Portal = {
         ],
       } ) );
     } );
+    // Each connected account's "Sign me in from ProjectPortal" (owner_sign_in).
+    page.accounts.forEach( ( account ) => {
+      if ( account.keys.length === 0 ) return;
+      const id = "portal-owner-sign-in-" + account.id;
+      const toggle = Dom.el( "input" , { attrs: { id: id , type: "checkbox" , role: "switch" } } );
+      toggle.checked = account.signs_in_owner;
+      toggle.addEventListener( "change" , () => this.onOwnerSignIn( account , toggle ) );
+      list.appendChild( Dom.el( "li" , { children: [
+        Dom.el( "label" , { class: "switch-row" , attrs: { for: id } , children: [
+          Dom.el( "span" , { class: "switch-title" , text: I18n.get( "portal.owner_sign_in_label" ) + " (" + account.display_name + ")" } ),
+          toggle,
+        ] } ),
+      ] } ) );
+    } );
     const button = Dom.get( "portal-disconnect-button" );
     Dom.show( button , keys.length > 0 );
     button.onclick = () => this.onDisconnect( page.accounts );
@@ -68,12 +83,23 @@ const Portal = {
     const name = Dom.get( "portal-name" ).value.trim() || "ProjectPortal";
     const days = Number( Dom.get( "portal-days" ).value );
     try {
-      const created = await Api.post( "/api/owner/portal/connect" , { name: name , days: days } );
+      const ownerSignIn = Dom.get( "portal-owner-sign-in" ).checked;
+      const created = await Api.post( "/api/owner/portal/connect" , { name: name , days: days , owner_sign_in: ownerSignIn } );
       Dom.text( Dom.get( "portal-key-value" ) , created.credential );
       Dom.show( Dom.get( "portal-key-box" ) , true );
       await this.refresh();
       if ( typeof Keys !== "undefined" && this.me.owner ) await Keys.refreshAll();
     } catch ( error ) {
+      App.showError( error.message );
+    }
+  },
+
+  async onOwnerSignIn( account , toggle ) {
+    const on = toggle.checked;
+    try {
+      await Api.post( "/api/owner/portal/owner-sign-in" , { user_id: account.id , on: on } );
+    } catch ( error ) {
+      toggle.checked = !on;
       App.showError( error.message );
     }
   },

@@ -144,9 +144,13 @@ func ( handlers *Handlers ) CreateMyAPIKey( c fiber.Ctx , in *createMyAPIKeyIn )
 	}
 
 	user := security.UserFrom( c )
-	credential , key , issue_err := models.IssueAPIKey( handlers.Store , user.ID , body.Name , role , ttl )
+	// Through IssueAPIKeyVia for the lineage: a key made in a session a key's
+	// login link opened answers to that key, and dies with it.
+	credential , key , issue_err := models.IssueAPIKeyVia( handlers.Store , user.ID , security.ActorFrom( c ).LineageKey() , body.Name , role , ttl )
 	if issue_err != nil {
 		switch {
+		case errors.Is( issue_err , models.ErrParentKeyDead ):
+			err = forbidden( c , issue_err.Error() )
 		case errors.Is( issue_err , models.ErrAPIKeyRole ):
 			err = forbidden( c , "you cannot create an API key with more permission than your own account" )
 		case errors.Is( issue_err , models.ErrAPIKeyLimit ):
@@ -442,7 +446,7 @@ func ( handlers *Handlers ) MintKeyForUser( c fiber.Ctx , in *mintKeyForUserIn )
 		return
 	}
 	ttl := time.Duration( body.ExpiresInDays ) * 24 * time.Hour
-	credential , key , issue_err := models.MintAPIKey( handlers.Store , actor.User.ID , actor.KeyID() , target.ID , body.Name , body.Role , ttl )
+	credential , key , issue_err := models.MintAPIKey( handlers.Store , actor.User.ID , actor.LineageKey() , target.ID , body.Name , body.Role , ttl )
 	switch {
 	case issue_err == nil:
 	case errors.Is( issue_err , models.ErrOwnerProtected ):
@@ -538,6 +542,10 @@ func ( handlers *Handlers ) rotateSelf( c fiber.Ctx , in *apidoc.None ) ( reply 
 //         "shown only now. The old secret stops working at once; nothing else about the key changes.",
 // )
 func ( handlers *Handlers ) rotateMyAPIKey( c fiber.Ctx , in *pathKeyID ) ( reply *rotatedKeyReply , err error ) {
+	if refused := keyBornRefusal( c ); refused != nil {
+		err = refused
+		return
+	}
 	user := security.UserFrom( c )
 	key , get_err := models.GetAPIKey( handlers.Store , in.KeyID )
 	if get_err != nil || key.UserID != user.ID {
@@ -555,5 +563,15 @@ func ( handlers *Handlers ) rotateMyAPIKey( c fiber.Ctx , in *pathKeyID ) ( repl
 	}
 	handlers.audit( c , logs.KindAuth , "api key rotated" , fiber.Map{ "key_id": key.ID } )
 	reply = &rotatedKeyReply{ Credential: credential }
+	return
+}
+
+// keyBornRefusal refuses, as session_only, a request from a browser session
+// a key's login link opened (security.Actor.KeyBorn) when it asks for a new
+// secret for another key. Revoking the key ends the session and everything
+// else it made (LineageKey); this would outlive it. Nil for anyone else.
+func keyBornRefusal( c fiber.Ctx ) ( refused *refusal ) {
+	if actor := security.ActorFrom( c ); actor == nil || actor.KeyBorn() == false { return }
+	refused = refuse( fiber.StatusForbidden , "this needs a session you signed in to yourself, not one an API key's login link opened" ).coded( apidoc.CodeSessionOnly )
 	return
 }

@@ -159,6 +159,21 @@ func ( fixture *authFixture ) signIn( t *testing.T , user_id uint64 ) ( client *
 	return
 }
 
+func ( client *browser ) signedIn( t *testing.T ) ( result bool ) {
+	t.Helper()
+	status , _ := client.do( t , http.MethodGet , "/api/me" , nil )
+	result = status == 200
+	return
+}
+
+// loginWith redeems a login path in a fresh browser and says whether it worked.
+func ( fixture *authFixture ) loginWith( t *testing.T , login_path string ) ( worked bool ) {
+	t.Helper()
+	status , _ := fixture.browser().post( t , "/api/login" , fiber.Map{ "credential": strings.TrimPrefix( login_path , "/login/" ) } )
+	worked = status == fiber.StatusOK
+	return
+}
+
 // monitored is authFixture with the activity log on, writing to logDir.
 type monitored struct {
 	*authFixture
