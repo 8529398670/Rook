@@ -139,6 +139,28 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		ReplyType: "application/json",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.uploadSharedBackground , handlers.Guard.RequireAdmin )
+	apidoc.MountStream( app , "GET" , "/api/admin/invite-links" , apidoc.Op{
+		Summary: "List invite links",
+		Description: "Rook's multi-use sign-up links, newest first: label, places used and left, expiry, and whether each still works. limit is 1-500 (default 500). The links themselves are never shown again after creation. Answers {invite_links: [...]}.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.ListPortalInviteLinks , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
+	apidoc.MountStream( app , "POST" , "/api/admin/invite-links" , apidoc.Op{
+		Summary: "Create an invite link",
+		Description: "One link for a group: each person who opens it types a name and joins as a new account with role user, up to max_uses people (default 10), for days days (default 7). role may be left out or be user: Rook's sign-up links make no other role. Answers with join_path (/join/<credential>, shown only now) and the link's details.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Status: 201,
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.CreatePortalInviteLink , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
+	apidoc.MountStream( app , "POST" , "/api/admin/invite-links/{link_id}/revoke" , apidoc.Op{
+		Summary: "Switch off an invite link",
+		Description: "Stop an invite link from letting anyone else join or sign in through it. Accounts it already made keep working.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.RevokePortalInviteLink , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
 	apidoc.MountStream( app , "GET" , "/api/admin/keys" , apidoc.Op{
 		Summary: "List all API keys",
 		Tag: "Admin",

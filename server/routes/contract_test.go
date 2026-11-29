@@ -33,10 +33,9 @@ func TestMeSpeaksContractThree( t *testing.T ) {
 	if reply[ "contract" ] != float64( 3 ) { t.Fatalf( "contract = %v, want 3" , reply[ "contract" ] ) }
 	have := map[string]bool{}
 	for _ , each := range reply[ "capabilities" ].( []any ) { have[ each.( string ) ] = true }
-	for _ , want := range []string{ "viewer_role" , "account_expiry" , "key_minting" , "key_sign_in" , "service_accounts" , "key_grants" , "error_codes" , "key_rotation" } {
+	for _ , want := range []string{ "viewer_role" , "account_expiry" , "key_minting" , "key_sign_in" , "service_accounts" , "key_grants" , "error_codes" , "key_rotation" , "invite_links" } {
 		if have[ want ] == false { t.Errorf( "capabilities %v lack %s" , reply[ "capabilities" ] , want ) }
 	}
-	if have[ "invite_links" ] { t.Errorf( "Rook has no invite links, but lists invite_links" ) }
 }
 
 // /api/me says what this caller may do, not only what the app supports

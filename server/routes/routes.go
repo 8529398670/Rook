@@ -153,6 +153,8 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 	// is spent by the POST that page sends when the person confirms. See
 	// auth.go.
 	app.Get( "/login/*" , handlers.ShowLoginPage )
+	// The page an invite-link join_path opens: on to the sign-up page.
+	app.Get( "/join/*" , handlers.ShowJoinPage )
 	// The readable API reference, for an app with no app.repo to link to
 	// (api_docs_md.go).
 	app.Get( "/docs/*" , handlers.ShowDocsPage )

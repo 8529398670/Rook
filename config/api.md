@@ -12,6 +12,7 @@ This file is generated: do not edit it. Change the docs next to the handlers and
 - [Sign-in](#sign-in)
 - [API keys](#api-keys)
 - [Admin](#admin)
+- [Invite links](#invite-links)
 - [Owner](#owner)
 - [Monitoring](#monitoring)
 - [Direct messages](#direct-messages)
@@ -1454,6 +1455,82 @@ Put one theme (the Theme schema) on another account and make it the one it uses.
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 | `theme_id` | string | yes |  | The theme the account now uses. |
+
+## Invite links
+
+| Method | Path | Summary | Who may call |
+|---|---|---|---|
+| GET | [`/api/admin/invite-links`](#get-apiadmininvite-links) | List invite links | browser session or API key, admins |
+| POST | [`/api/admin/invite-links`](#post-apiadmininvite-links) | Create an invite link | browser session or API key, admins |
+| POST | [`/api/admin/invite-links/{link_id}/revoke`](#post-apiadmininvite-linkslink_idrevoke) | Switch off an invite link | browser session or API key, admins |
+
+### GET /api/admin/invite-links
+
+List invite links
+
+Rook's multi-use sign-up links, newest first: label, places used and left, expiry, and whether each still works. limit is 1-500 (default 500). The links themselves are never shown again after creation. Answers {invite_links: [...]}.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `limit` | query | integer | no |  |  |
+| `offset` | query | integer | no |  |  |
+
+**Reply 200**: Success
+
+### POST /api/admin/invite-links
+
+Create an invite link
+
+One link for a group: each person who opens it types a name and joins as a new account with role user, up to max_uses people (default 10), for days days (default 7). role may be left out or be user: Rook's sign-up links make no other role. Answers with join_path (/join/<credential>, shown only now) and the link's details.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `days` | integer | no |  |  |
+| `label` | string | no |  |  |
+| `max_uses` | integer | no |  |  |
+| `role` | string | no |  |  |
+
+**Reply 201**: Success
+
+### POST /api/admin/invite-links/{link_id}/revoke
+
+Switch off an invite link
+
+Stop an invite link from letting anyone else join or sign in through it. Accounts it already made keep working.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, admins |
+| Errors | 400, 401, 403, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `link_id` | path | string | yes |  |  |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+
+**Reply 200**: Success
 
 ## Owner
 

@@ -2013,6 +2013,193 @@
       },
       "x-feature": "appearance"
     },
+    "/api/admin/invite-links": {
+      "get": {
+        "description": "Rook's multi-use sign-up links, newest first: label, places used and left, expiry, and whether each still works. limit is 1-500 (default 500). The links themselves are never shown again after creation. Answers {invite_links: [...]}.",
+        "operationId": "get_api_admin_invite_links",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List invite links",
+        "tags": [
+          "Invite links"
+        ],
+        "x-required-role": "admin"
+      },
+      "post": {
+        "description": "One link for a group: each person who opens it types a name and joins as a new account with role user, up to max_uses people (default 10), for days days (default 7). role may be left out or be user: Rook's sign-up links make no other role. Answers with join_path (/join/<credential>, shown only now) and the link's details.",
+        "operationId": "post_api_admin_invite_links",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "days": {
+                    "type": "integer"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "max_uses": {
+                    "type": "integer"
+                  },
+                  "role": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Create an invite link",
+        "tags": [
+          "Invite links"
+        ],
+        "x-required-role": "admin"
+      }
+    },
+    "/api/admin/invite-links/{link_id}/revoke": {
+      "post": {
+        "description": "Stop an invite link from letting anyone else join or sign in through it. Accounts it already made keep working.",
+        "operationId": "post_api_admin_invite_links_link_id_revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "link_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Switch off an invite link",
+        "tags": [
+          "Invite links"
+        ],
+        "x-required-role": "admin"
+      }
+    },
     "/api/admin/keys": {
       "get": {
         "operationId": "get_api_admin_keys",
@@ -10082,6 +10269,9 @@
     },
     {
       "name": "Admin"
+    },
+    {
+      "name": "Invite links"
     },
     {
       "name": "Owner"

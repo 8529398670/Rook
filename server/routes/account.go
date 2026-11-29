@@ -261,9 +261,9 @@ func ( handlers *Handlers ) DeleteMyAccount( c fiber.Ctx , in *apidoc.None ) ( e
 const portalContract = 3
 
 // capabilities are the optional parts of that contract this app has on right
-// now. The portal turns each one on only when it is listed here. Rook has no
-// invite links (its sign-up links are its own), so invite_links is never
-// listed.
+// now. The portal turns each one on only when it is listed here. Rook's
+// multi-use sign-up links are what invite_links manages
+// (portal_invite_links.go).
 func ( handlers *Handlers ) capabilities() ( result []string ) {
 	result = []string{}
 	keys := handlers.Config.APIKeysEnabled
@@ -278,5 +278,6 @@ func ( handlers *Handlers ) capabilities() ( result []string ) {
 	result = append( result , "admin_sessions" )
 	if keys { result = append( result , "owner_sign_in" ) }
 	result = append( result , "user_theme" )
+	result = append( result , "invite_links" )
 	return
 }
