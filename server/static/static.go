@@ -47,6 +47,7 @@ const binaryCacheSeconds = 60 * 60 * 24 * 7 // 7 days
 func init() {
 	mime.AddExtensionType( ".woff2" , "font/woff2" )
 	mime.AddExtensionType( ".webmanifest" , "application/manifest+json" )
+	mime.AddExtensionType( ".ico" , "image/x-icon" )
 }
 
 type Server struct {
