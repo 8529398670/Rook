@@ -28,7 +28,7 @@ rem
 rem   scripts\login.bat                                  owner's login link
 rem   scripts\run.bat manage list-users
 rem   scripts\run.bat manage create-login -name "Grace" -role user
-rem   scripts\run.bat manage create-invite -user-id 1 -label "Book club"
+rem   scripts\run.bat manage reissue-login -user-id 3
 rem   scripts\run.bat manage create-key -user-id 1 -name "CI"
 rem   scripts\run.bat manage paths                       where the state lives
 rem   scripts\run.bat config check

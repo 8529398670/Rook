@@ -43,7 +43,7 @@ const HelpLevel = LevelExpert
 
 const ErrBadLevel Error = "bad_bot_level"
 
-// ParseLevel accepts the four names, and "" for a seat saved before levels
+// ParseLevel accepts the six names, and "" for a seat saved before levels
 // existed, which plays as Normal.
 func ParseLevel( name string ) ( level Level , ok bool ) {
 	level = LevelNormal

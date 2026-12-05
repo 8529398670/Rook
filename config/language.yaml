@@ -693,7 +693,7 @@ guide:
         - term: "Hard"
           meaning: "The same strategy, plus card counting."
         - term: "Expert"
-          meaning: "Hard, plus looking ahead. For each card it could play it imagines 100 deals of the cards it cannot see, plays every choice to the end of the hand, and picks the best on average. Hints use it, and so does auto play unless you pick another level."
+          meaning: "Hard, plus looking ahead. For each card it could play it imagines 100 deals of the cards it cannot see, plays every choice to the end of the hand, and picks the best on average. Hints and auto play fall back to it for an account with no level of its own."
         - term: "Master"
           meaning: "Expert that reads the table: its imagined deals favor the ones that explain the bids, the passes and the trump call. "
     - id: skilled
@@ -750,8 +750,9 @@ guide:
       heading: "Hints and auto play"
       lead: "Neither depends on the levels of the bots at the table."
       points:
-        - "The hint button, for players an admin turned it on for, always uses Expert. It says what it suggests, then shows it, then does it — three presses — and never knows more than you could."
-        - "Auto play (⏩, or Ctrl+A) plays your cards for the rest of the hand, at the level you pick in Settings → Auto play plays as. That is Expert unless you change it."
+        - "The hint button suggests at the level you pick in Settings → Hints suggest as. It needs an admin to give you hints and the table to allow them. It says what it suggests, then shows it, then does it — three presses — and never knows more than you could."
+        - "Auto play (⏩, or Ctrl+A) plays your cards for the rest of the hand, at the level you pick in Settings → Auto play plays as. You still bid and handle the kitty yourself."
+        - "New accounts start both on Master, unless the owner picked another level for new players."
     - id: more
       heading: "Read more"
       lead: "The full write-up, with how the bots were measured and where their code lives, is on GitHub."
@@ -1152,7 +1153,7 @@ reshuffle:
 
 auto_play:
   heading: "⏩ Auto Play"
-  # {level} is the level chosen in Settings, "Expert" unless changed.
+  # {level} is the level chosen in Settings (a new account starts on the owner's new-player level).
   description: "Plays your cards for you on each of your turns for the rest of this hand, as {level} (change it in Settings). Turns itself off when the next hand is dealt. Shortcut: Ctrl+A."
   only_playing: "Available once the cards are being played. Turns itself off when the next hand is dealt."
   on: "⏩ Auto play ({level}) is playing your cards this hand."

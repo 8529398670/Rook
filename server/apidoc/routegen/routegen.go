@@ -1385,6 +1385,9 @@ func ( declared *route ) opLiteral( method string , switches map[string]bool , i
 	if value , ok := op[ "access" ].( string ); ok && value != "Signed" { add( "Access" , "apidoc." + value ) }
 	if op[ "role" ] == "Owner" { add( "Access" , "apidoc.SessionOnly" ) }
 	if value , ok := op[ "role" ].( string ); ok { add( "Role" , "apidoc." + value ) }
+	// use=[handlers.RequireOwner] narrows the route to the owner, by session
+	// or key, so the docs name the owner rather than the declared role.
+	if declared.narrowsToOwner() { add( "OwnerOnly" , "true" ) }
 	if value , ok := op[ "feature" ].( string ); ok { add( "Feature" , strconv.Quote( value ) ) }
 	if value , ok := op[ "mcp_http" ].( string ); ok { add( "MCPHTTP" , strconv.Quote( value ) ) }
 	if value , ok := op[ "no_csrf" ].( bool ); ok && value { add( "NoCSRF" , "true" ) }
@@ -1415,5 +1418,17 @@ func ( declared *route ) toolLiteral( indent string ) ( text string ) {
 	if declared.adminOnly() { add( "AdminOnly" , "true" ) }
 	if value , ok := values[ "enabled" ].( string ); ok { add( "Enabled" , value ) }
 	text = "mcp.Tool{\n" + strings.Join( lines , "\n" ) + "\n" + indent + "}"
+	return
+}
+
+// narrowsToOwner reports whether the route's use= middleware lets only the
+// owner through (handlers.RequireOwner), whatever role it declares.
+func ( declared *route ) narrowsToOwner() ( result bool ) {
+	for _ , use := range declared.uses {
+		if strings.TrimSpace( use ) == "handlers.RequireOwner" {
+			result = true
+			return
+		}
+	}
 	return
 }

@@ -58,6 +58,11 @@ type Op struct {
 	Tag         string
 	Access      Access
 	Role        string
+	// OwnerOnly marks a route whose middleware (use=[handlers.RequireOwner])
+	// lets only the owner through, by session or key, though Role is admin
+	// or empty: x-owner-only in api.json. Role keeps its meaning for clients
+	// (x-required-role owner is the session-only, hidden-as-404 kind).
+	OwnerOnly bool
 	// Feature is the optional part of the template the route belongs to; it
 	// becomes x-feature on the path, which scaffold.py's prune step reads.
 	Feature string
@@ -243,6 +248,7 @@ func ( builder *schemas ) operation( method string , path string , typed *declar
 		operation[ "security" ] = []any{ map[string]any{ "sessionCookie": []any{} } , map[string]any{ "apiKey": []any{} } }
 	}
 	if op.Role != "" { operation[ "x-required-role" ] = op.Role }
+	if op.OwnerOnly { operation[ "x-owner-only" ] = true }
 	if op.MCPHTTP != "" { operation[ "x-mcp-http" ] = op.MCPHTTP }
 	if op.BulkOf != "" { operation[ "x-bulk-of" ] = op.BulkOf }
 	if typed.bulkOf == "" {

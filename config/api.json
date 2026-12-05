@@ -2232,6 +2232,7 @@
         "tags": [
           "Admin"
         ],
+        "x-owner-only": true,
         "x-required-role": "admin"
       },
       "x-feature": "api_keys"
@@ -2298,6 +2299,7 @@
         "tags": [
           "Admin"
         ],
+        "x-owner-only": true,
         "x-required-role": "admin"
       },
       "x-feature": "api_keys"
@@ -2404,6 +2406,7 @@
         "tags": [
           "Admin"
         ],
+        "x-owner-only": true,
         "x-required-role": "admin"
       },
       "post": {
@@ -2532,6 +2535,7 @@
         "tags": [
           "Admin"
         ],
+        "x-owner-only": true,
         "x-required-role": "admin"
       }
     },
@@ -4806,7 +4810,8 @@
         "summary": "Delete game",
         "tags": [
           "Games"
-        ]
+        ],
+        "x-owner-only": true
       }
     },
     "/api/global": {
@@ -7165,7 +7170,8 @@
         "summary": "Delete signup link",
         "tags": [
           "Sign-up links"
-        ]
+        ],
+        "x-owner-only": true
       }
     },
     "/api/signup-links/{link_id}/revoke": {

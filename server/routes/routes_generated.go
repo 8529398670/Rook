@@ -166,6 +166,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Admin",
 		Access: apidoc.SessionOnly,
 		Role: apidoc.Admin,
+		OwnerOnly: true,
 		Feature: "api_keys",
 		Errors: []int{ 401 , 403 , 404 },
 	} , handlers.ListAllAPIKeys , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession , handlers.RequireOwner )
@@ -174,6 +175,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Admin",
 		Access: apidoc.SessionOnly,
 		Role: apidoc.Admin,
+		OwnerOnly: true,
 		Feature: "api_keys",
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.DeleteAnyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession , handlers.RequireOwner )
@@ -189,12 +191,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Summary: "Get settings",
 		Tag: "Admin",
 		Role: apidoc.Admin,
+		OwnerOnly: true,
 		Errors: []int{ 401 , 403 },
 	} , handlers.GetSettings , handlers.Guard.RequireAdmin , handlers.RequireOwner )
 	apidoc.MountStream( app , "POST" , "/api/admin/settings" , apidoc.Op{
 		Summary: "Save settings",
 		Tag: "Admin",
 		Role: apidoc.Admin,
+		OwnerOnly: true,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SaveSettings , handlers.Guard.RequireAdmin , handlers.RequireOwner )
 	apidoc.Mount( app , "GET" , "/api/admin/theme-defaults" , apidoc.Op{
@@ -405,6 +409,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	apidoc.MountStream( app , "POST" , "/api/games/{game_id}/delete" , apidoc.Op{
 		Summary: "Delete game",
 		Tag: "Games",
+		OwnerOnly: true,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.DeleteGame , handlers.Guard.RequireLogin , handlers.RequireOwner )
 	apidoc.MountStream( app , "GET" , "/api/global" , apidoc.Op{
@@ -717,6 +722,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Summary: "Delete signup link",
 		Tag: "Sign-up links",
 		Access: apidoc.SessionOnly,
+		OwnerOnly: true,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.DeleteSignupLink , handlers.Guard.RequireLogin , handlers.Guard.RequireSession , handlers.RequireOwner )
 	apidoc.MountStream( app , "POST" , "/api/signup-links/{link_id}/revoke" , apidoc.Op{

@@ -781,11 +781,11 @@ may_sign_in true lets this key of yours ask POST /api/account/login-link for a o
 | Method | Path | Summary | Who may call |
 |---|---|---|---|
 | POST | [`/api/admin/backgrounds`](#post-apiadminbackgrounds) | Upload a shared table picture | browser session or API key, admins |
-| GET | [`/api/admin/keys`](#get-apiadminkeys) | List all API keys | browser session only, admins |
-| POST | [`/api/admin/keys/{key_id}/delete`](#post-apiadminkeyskey_iddelete) | Delete any API key | browser session only, admins |
+| GET | [`/api/admin/keys`](#get-apiadminkeys) | List all API keys | browser session only, the owner |
+| POST | [`/api/admin/keys/{key_id}/delete`](#post-apiadminkeyskey_iddelete) | Delete any API key | browser session only, the owner |
 | POST | [`/api/admin/keys/{key_id}/revoke`](#post-apiadminkeyskey_idrevoke) | Revoke any API key | browser session or API key, admins |
-| GET | [`/api/admin/settings`](#get-apiadminsettings) | Get settings | browser session or API key, admins |
-| POST | [`/api/admin/settings`](#post-apiadminsettings) | Save settings | browser session or API key, admins |
+| GET | [`/api/admin/settings`](#get-apiadminsettings) | Get settings | browser session or API key, the owner |
+| POST | [`/api/admin/settings`](#post-apiadminsettings) | Save settings | browser session or API key, the owner |
 | GET | [`/api/admin/theme-defaults`](#get-apiadmintheme-defaults) | Default themes | browser session or API key, admins |
 | POST | [`/api/admin/theme-defaults`](#post-apiadmintheme-defaults) | Replace the default themes | browser session or API key, admins |
 | GET | [`/api/admin/users`](#get-apiadminusers) | List users | browser session or API key, admins |
@@ -839,7 +839,7 @@ List all API keys
 
 |  |  |
 |---|---|
-| Who may call | browser session only, admins |
+| Who may call | browser session only, the owner |
 | Errors | 401, 403, 404, 429, 503 |
 
 **Reply 200**: Success
@@ -850,7 +850,7 @@ Delete any API key
 
 |  |  |
 |---|---|
-| Who may call | browser session only, admins |
+| Who may call | browser session only, the owner |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -898,7 +898,7 @@ Get settings
 
 |  |  |
 |---|---|
-| Who may call | browser session or API key, admins |
+| Who may call | browser session or API key, the owner |
 | Errors | 401, 403, 429, 503 |
 
 **Reply 200**: Success
@@ -909,7 +909,7 @@ Save settings
 
 |  |  |
 |---|---|
-| Who may call | browser session or API key, admins |
+| Who may call | browser session or API key, the owner |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -2074,7 +2074,7 @@ Invite player
 |---|---|---|---|
 | GET | [`/api/games`](#get-apigames) | List games | browser session or API key, anyone signed in |
 | GET | [`/api/games/{game_id}`](#get-apigamesgame_id) | Get game | browser session or API key, anyone signed in |
-| POST | [`/api/games/{game_id}/delete`](#post-apigamesgame_iddelete) | Delete game | browser session or API key, anyone signed in |
+| POST | [`/api/games/{game_id}/delete`](#post-apigamesgame_iddelete) | Delete game | browser session or API key, the owner |
 
 ### GET /api/games
 
@@ -2110,7 +2110,7 @@ Delete game
 
 |  |  |
 |---|---|
-| Who may call | browser session or API key, anyone signed in |
+| Who may call | browser session or API key, the owner |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -2443,7 +2443,7 @@ Signup match
 |---|---|---|---|
 | GET | [`/api/signup-links`](#get-apisignup-links) | List signup links | browser session only, anyone signed in |
 | POST | [`/api/signup-links`](#post-apisignup-links) | Create signup link | browser session only, anyone signed in |
-| POST | [`/api/signup-links/{link_id}/delete`](#post-apisignup-linkslink_iddelete) | Delete signup link | browser session only, anyone signed in |
+| POST | [`/api/signup-links/{link_id}/delete`](#post-apisignup-linkslink_iddelete) | Delete signup link | browser session only, the owner |
 | POST | [`/api/signup-links/{link_id}/revoke`](#post-apisignup-linkslink_idrevoke) | Revoke signup link | browser session only, anyone signed in |
 
 ### GET /api/signup-links
@@ -2483,7 +2483,7 @@ Delete signup link
 
 |  |  |
 |---|---|
-| Who may call | browser session only, anyone signed in |
+| Who may call | browser session only, the owner |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**

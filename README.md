@@ -1,6 +1,6 @@
 # Rook
 
-The Rook card game, for four players in two teams, played in the browser. Any empty seat can be filled with a computer player at one of four strengths. The server is a single Go binary with the whole frontend compiled in. There's no database server to run and nothing to install on the clients.
+The Rook card game, for four players in two teams, played in the browser. Any empty seat can be filled with a computer player at one of six strengths. The server is a single Go binary with the whole frontend compiled in. There's no database server to run and nothing to install on the clients.
 
 - https://github.com/0187773933/Rook
 - https://github.com/nfriend/Rook
@@ -33,19 +33,24 @@ The Rook card game, for four players in two teams, played in the browser. Any em
 **Players and bots**
 - Fill any seat with a computer player at one of six levels: Easy, Normal, Skilled, Hard, Expert or Master.
 - Each player can set the level the "Add bot" picker starts on.
-- A **hint button** (for players an admin allows) that uses the Expert bot.
-- **Auto play**, which plays your cards for the rest of a hand at the level you choose in Settings (Expert unless you change it).
-- Someone watching can ask to take over a bot's seat, and the host decides.
+- A **hint button** that suggests a move at the level you choose in Settings.
+- **Auto play**, which plays your cards for the rest of a hand at the level you choose in Settings.
+- **Reshuffle**: deal your hand again before you have bid in it.
+- Hints, undo and reshuffle each need the power on your account (an admin gives it) and the switch on at that table (its creator sets it). Admins need neither.
+- Random bots get a name and a look, which the host can reshuffle or set by hand. A bot partner can be told to stop bidding once the other team has passed.
+- Someone watching can ask to take over a bot's seat, even mid-hand. The bot keeps playing until the host (or an admin) answers.
 
 **Around the table**
-- Table chat, a global chat, a game log, the last trick, and the score sheet.
-- Watch links for spectators.
+- Table chat, a global chat and direct messages (each message can be edited or deleted), a game log, the last trick, and the score sheet.
+- Watch links for spectators, and join links that seat a signed-in player.
 - A history of finished games, with every hand and trick.
-- Undo, redo and "step back to any move", for admins and for players allowed to.
+- Undo, redo and "step back to any move", for admins and for players allowed to (see above). Undoing puts the table on hold, with bots and hints paused, until someone resumes.
+- An optional pause after each finished trick, per table or app-wide.
 
 **Accounts and the app**
-- Accounts with no passwords: you sign in with one-time links. Sign-up links let people join, with an optional PIN on each account. API keys let scripts use the same API.
-- Light theme by default, with an opt-in dark theme.
+- Accounts with no passwords: you sign in with one-time links. Sign-up links and invite links let people join, with an optional PIN on each account. API keys let scripts use the same API.
+- Eleven built-in color themes, light and dark, which each player can edit and add to. The owner sets the defaults.
+- Table pictures: upload your own table backgrounds, or use ones the owner shares.
 - Adjustable card sizes, and chat docks you can put beside your hand.
 - Every sentence on screen comes from [`config/language.yaml`](config/language.yaml), including the Rules and Strategy guide.
 
@@ -100,16 +105,19 @@ The commands are:
 
 | Command | What it does |
 |---|---|
-| `bootstrap-admin -name "Ada"` | create the first admin and a login link |
+| `bootstrap-admin -name "Ada"` | create the first admin and a login link (`-force` makes another when one exists) |
 | `create-login -name "Grace" -role user` | create an account and a login link |
 | `reissue-login -user-id 3` | a fresh login link for an existing account |
 | `list-users` | id, name, role, status |
 | `set-disabled -user-id 3 -disabled=true` | disable or re-enable an account |
 | `revoke-access -user-id 3` | end every session, login link and API key |
-| `list-keys`, `create-key`, `revoke-key` | manage API keys |
+| `list-keys [-user-id 3]` | API keys, whose they are, when last used |
+| `create-key -user-id 3 -name "CI" [-role user] [-days 90]` | make an API key (`-days 0` never expires) |
+| `revoke-key -key-id abc123` | stop one API key now |
+| `portal-connect [-name ProjectPortal] [-days 365]` | ProjectPortal's service account and its admin key |
 | `paths` | where the app keeps its state |
 
-The binary also answers `config check` (validate `config/config.yaml` and the key), `config shell server` (every resolved path and the URL), `config example` (rewrite `config/config.example.yaml` from the defaults) and `health`.
+The binary also answers `config check` (validate `config/config.yaml` and the key), `config set <section.key> <value>` (change one setting), `config init`, `config secret`, `config migrate`, `config shell server` (every resolved path and the URL), `config example` (rewrite `config/config.example.yaml` from the defaults), `health` and `version`.
 
 ## How the game is played
 
@@ -139,13 +147,14 @@ copied into each new table; the target is chosen by whoever creates the table:
 - **Rook rank:** highest (the default), 10½, or lowest.
 - **Rook anytime:** the Rook may be played on any trick.
 - **No Rook on trick 1.**
-- **Play to:** the target score, or a single hand.
+- **Play to:** 100, 300, 500 (the default), a custom target from 1 to 10000, or a single hand.
 
 **Keyboard play:**
-- Type a card (`r1`, `g10`, `y14`, or `R` for the Rook), then Enter.
-- Tab and the arrow keys step through the cards you may play.
-- To bury, type five cards, then `t` and a color letter to name trump (`tr` for red).
+- Type a card (`r1`, `g10`, `y14`, or `R` for the Rook), then Enter. The number alone (`13`) is enough when only one card you may play has it.
+- Tab and the arrow keys step through the cards you may play. Esc, or Shift on its own, clears the selection.
+- To bury, type five cards (or ring them with Tab and the arrows, and press Space or Enter), then `t` and a color letter to name trump (`tr` for red). Enter with nothing typed presses Done, then Confirm.
 - Ctrl+A toggles auto play.
+- Ctrl+Z undoes, and Ctrl+Y or Ctrl+Shift+Z redoes, for players who have the undo buttons. Cmd works too on a Mac.
 
 ## Computer players
 
@@ -159,7 +168,7 @@ Any seated player can fill an empty seat with a bot by pressing **Add bot** and 
 | **Normal** | The original bot. It uses simple rules: it wins a trick as cheaply as it can, throws points onto a trick its partner is winning, and otherwise plays its least valuable card. |
 | **Skilled** | Plays the in-app strategy guide, rule by rule (see below), but does not count cards. It judges only from its own hand and the trick in front of it. |
 | **Hard** | The same guide, plus card counting. |
-| **Expert** | Hard, plus lookahead. For each card it plays it imagines **100 deals** of the cards it cannot see, plays every choice to the end of the hand, and picks the best average. Hints use it, and so does auto play unless you pick another level. |
+| **Expert** | Hard, plus lookahead. For each card it plays it imagines **100 deals** of the cards it cannot see, plays every choice to the end of the hand, and picks the best average. Hints and auto play fall back to it for an account that has no level of its own. |
 | **Master** | Expert that **reads the table**. Its imagined deals favour the ones that explain the bids, the passes and the trump call. |
 
 **What Skilled and Hard do (the strategy guide):**
@@ -223,7 +232,7 @@ Edges move by about ±5 from one set of 300 deals to another (Expert over Hard h
 
 | File | What it holds |
 |---|---|
-| `server/game/bot_level.go` | the four levels |
+| `server/game/bot_level.go` | the six levels |
 | `server/game/bot.go` | Normal, and the per-level dispatch |
 | `server/game/bot_easy.go` | Easy |
 | `server/game/bot_memory.go` | what a seat has seen: unseen cards, colors each player is out of, top cards |
@@ -234,17 +243,17 @@ Edges move by about ±5 from one set of 300 deals to another (Expert over Hard h
 
 ## Hints and auto play
 
-Neither depends on the levels of the bots at the table. Hints always use **Expert**, and auto play uses the level you choose, Expert by default.
+Neither depends on the levels of the bots at the table. Each uses its own level, saved to your account and set in Settings: **Hints suggest as** and **Auto play plays as**. A new account starts both (and the Add bot picker) on whatever the owner chose under **Game settings → New players start with**, which is **Master** unless the owner changes it. An account with no level saved falls back to Expert.
 
-**The hint button.** An admin switches it on per player in Settings → Players. It teaches before it plays, in three presses:
+**The hint button.** A player needs the Hints power (an admin gives it in Settings → Players) and the table's **Allow hints** switch, which is off for a new table. Admins need neither. It teaches before it plays, in three presses:
 1. Say what the suggestion is ("Play the Green 14").
 2. Show it: lift the card, set the bid, or pick the five cards and trump.
 3. Do it.
 
 A hint is worked out on the server from your own cards and what has been played, so it never knows more than you could. The same position always gets the same hint.
 
-**Auto play** (⏩, or Ctrl+A) plays your cards for the rest of the current hand and turns itself off when the next hand is dealt.
-- It plays at the level you pick in **Settings → Auto play plays as**. That is Expert unless you change it, and any of the six levels works, for example to let a gentler bot finish a hand for you.
+**Auto play** (⏩, or Ctrl+A) plays your cards for the rest of the current hand and turns itself off when the next hand is dealt. It plays cards only: you still bid and handle the kitty yourself.
+- It plays at the level you pick in **Settings → Auto play plays as**. Any of the six levels works, for example to let a gentler bot finish a hand for you.
 - The level is saved to your account. Changing it while auto play is on takes effect from your next move.
 - The table shows which level is playing for you ("Auto play (Skilled) is playing your cards this hand").
 
@@ -261,7 +270,7 @@ A hint is worked out on the server from your own cards and what has been played,
 
 Decks, hands and the buried kitty are never sent to a browser that should not see them. The server redacts every view, and the game record that players can see leaves them out.
 
-**Bot reasoning is reproducible.** Expert's imagined deals and Easy's slips use randomness seeded from the position: the hand number, the seat, that seat's own cards and the cards played. So the same position always gets the same move or hint, and a recorded game replays the same way. This only affects what a bot chooses. It never touches the deal, and it reads no hidden cards.
+**Bot reasoning is reproducible.** Expert's imagined deals and Easy's slips use randomness seeded from the position: the hand number, the phase, the bid standing, the seat, that seat's own cards and the cards played. So the same position always gets the same move or hint, and a recorded game replays the same way. This only affects what a bot chooses. It never touches the deal, and it reads no hidden cards.
 
 The tests use fixed seeds so failures can be reproduced. That code never runs in the server.
 
@@ -270,8 +279,9 @@ The tests use fixed seeds so failures can be reproduced. That code never runs in
 **Signing in**
 - There are no passwords. You sign in by opening a **one-time login link**, which then sets a session cookie (90 days by default).
 - An admin can mint links in Settings → Players, or with `manage create-login`.
-- **Sign-up links** (for players allowed to invite) let several people create accounts from one link, within a set number of uses and days.
-- When someone signs in through a sign-up link and picks an existing account, that account's **PIN** (if it has one) is asked for.
+- **Sign-up links** (for players allowed to invite) let several people create accounts from one link, within a set number of uses (1 to 1000) and days (1 to 365). ProjectPortal sees and makes the same links as "invite links" (`/api/admin/invite-links`).
+- When someone signs in through a sign-up link and picks an existing account, that account's **PIN** (if it has one) is asked for. Five wrong PINs lock it for 15 minutes. `auth.signin_pin: false` turns PINs off.
+- An admin can give an account an expiry date, after which it can no longer sign in.
 - **Sign in on another device:** any player can mint a one-time link to themselves from Settings.
 - **Where you're signed in:** Settings → Account lists every device signed in to your account, with when it was last seen, and signs out any of them (or every one but this).
 
@@ -279,14 +289,19 @@ The tests use fixed seeds so failures can be reproduced. That code never runs in
 - The ☰ button beside the lobby's logo opens the sidebar: the lobby, Game history, Info (rules & strategy), Invites (for anyone allowed to invite), and each part of Settings, which for the owner adds Admin (players, game settings, everyone's API keys) and Logs. On a wide screen it stays open beside the lobby once opened (remembered in this browser); on a phone it slides in over the page.
 
 **Roles and permissions**
+- Three roles: **admin**, **user**, and **viewer** (reads what a user may, changes nothing).
 - The **owner** is the account the server was set up with. It always stays an admin and manages players and app-wide settings.
-- Through the API (`/api/admin/users...`), any admin may run players' accounts: make them, send login links, change roles, disable, revoke, delete. That is how ProjectPortal works, through an admin account of its own. Nobody but the owner touches the owner's account or another admin's, and game settings, everyone's API keys and the logs stay the owner's alone.
+- Through the API (`/api/admin/users...`), any admin may run players' accounts: make them, send login links, change roles, disable, revoke, delete. That is how ProjectPortal works, through an admin account of its own. Nobody but the owner touches the owner's account or another admin's. Game settings, everyone's API keys, the logs, deleting a finished game and deleting a sign-up link stay the owner's alone.
 - Admins can see every hand while watching (everyone watching can too, if that is switched on for the table or the app), and step through any game's history.
-- Per-player switches: **Can invite**, **Hints**, and **Undo** (step back and forth through moves at their own tables).
+- Per-player powers: **Can invite**, **Hints**, **Undo** (step back and forth through moves) and **Reshuffle**. Hints, undo and reshuffle also need the matching switch on at the table, which its creator sets and which starts off.
+- **Game settings** (owner only): the Rook rules, the pause after a trick, whether watchers see every hand, turning global or table chat off, letting join links sign people up, random bot names, and what new players start with (their powers, their three bot levels, and display extras).
+
+**ProjectPortal**
+- The owner can connect ProjectPortal from Settings, or with `manage portal-connect`. That makes a service account (API keys only, no sign-in) with an admin key ProjectPortal uses to run accounts and, if the owner allows it, to sign the owner in.
 
 **API keys**
-- A key carries a role from the same set as users, and never outranks the account that owns it.
-- Send it as `Authorization: Bearer <key>`.
+- A key carries a role (admin, user or viewer), and never outranks the account that owns it. Keys last 90 days by default (`auth.api_key_ttl_seconds`).
+- Send it as `Authorization: Bearer <id>.<secret>`.
 - Keys can be switched off completely with `auth.api_keys: false`.
 
 **Logs**
@@ -294,7 +309,7 @@ The tests use fixed seeds so failures can be reproduced. That code never runs in
 
 ## Configuration
 
-Everything is configured in one file, `config/config.yaml`. Nothing reads environment variables. Every key is optional and falls back to [`config/defaults.yaml`](config/defaults.yaml); [`config/config.example.yaml`](config/config.example.yaml) is the same with every key and its comment, safe to commit. An unknown key is an error, not a silently ignored typo. `scripts/run.sh config check` validates it, and the server reads it when it starts.
+Everything is configured in one file, `config/config.yaml`. Nothing reads environment variables. Every key is optional and falls back to [`config/defaults.yaml`](config/defaults.yaml); [`config/config.example.yaml`](config/config.example.yaml) is the same with every key and its comment, safe to commit. An unknown key is an error, not a silently ignored typo. `scripts/run.sh config check` validates it. `scripts/run.sh config set server.announcement "Back at 9"` changes one key in place, keeping every comment. A running server watches the file: keys marked `[live]` in `config/defaults.yaml` take effect within seconds, and the rest wait for a restart. A file that does not validate is reported and ignored.
 
 Where it is read from, first match wins: `./config/config.yaml` in a checkout (and in the container, where `docker/run.sh` mounts it), otherwise `~/.config/rook/config.yaml` for a portable binary run anywhere else.
 
@@ -307,10 +322,12 @@ Commonly changed settings:
 | `server.secure_cookies` | `true` | `false` only for plain `http://localhost` |
 | `server.app_dir` | `~/.config/rook/` | where the database lives |
 | `server.encrypt_at_rest` | `true` | encrypt every database value and log line with `secret.key` |
-| `server.trust_proxy`, `server.trusted_proxies` | off | believe a reverse proxy's client-address header |
+| `server.trust_proxy`, `server.trusted_proxies`, `server.proxy_header` | on, `172.17.0.1`, `127.0.0.1`, `::1`, `CF-Connecting-IP` | believe the client address a reverse proxy passes on (set up for a Cloudflare Tunnel; use `X-Forwarded-For` behind nginx or Caddy) |
+| `server.announcement` | empty | a one-line banner at the top of every signed-in page |
 | `auth.session_ttl_seconds` | 90 days | how long a sign-in lasts |
 | `auth.login_token_ttl_seconds` | 3 days | how long a login link lasts |
 | `auth.api_keys` | `true` | allow API keys at all |
+| `auth.signin_pin` | `true` | ask for an account's PIN when it is picked through a sign-up link |
 | `logs.enabled`, `logs.retention_days` | on, 30 | the owner's activity log |
 | `game.bot_delay_ms` | `900` | how long a bot "thinks" before moving |
 | `game.table_retention_hours` | `72` | finished or idle tables are removed after this |
@@ -329,23 +346,33 @@ In a checkout the server reads `static/` and `config/language.yaml` from disk, s
 ```
 main.go, embed.go       entry point; the frontend and config defaults are embedded
 config/                 language.yaml (every string the app shows), defaults.yaml,
-                        config.example.yaml; config.yaml and secret.key are yours
-scripts/                run.sh, login.sh, build.sh (and .bat twins); art helpers
-docker/                 Dockerfile, build.sh, run.sh
+                        config.example.yaml, api.json and api.md (the generated
+                        API reference); config.yaml and secret.key are yours
+scripts/                run.sh, login.sh (and .bat twins for both), build.sh,
+                        api_docs.sh (regenerate the API reference),
+                        contract_check.sh (check a running app against
+                        ProjectPortal's contract), vendor.sh, art helpers
+docker/                 Dockerfile, build.sh, run.sh, restart.sh, update.sh
+                        (git pull and redeploy), logs.sh
+misc/                   name lists for random bots (biblical-persons.csv)
 static/                 the frontend: plain JS, no build step (js/, css/, index.html)
 server/
   game/                 the rules engine: pure, no I/O. Dealing, bidding, kitty,
                         play, scoring, the per-seat views, and the bots
   tables/               live tables: seats, locks, timers, history, undo/redo,
-                        chat, archiving, and when bots move
-  routes/               the HTTP API (Fiber)
+                        chat, direct messages, archiving, and when bots move
+  routes/               the HTTP API (Fiber); routes_generated.go is written
+                        from each handler's // @route(...) declaration
+  apidoc/               generates the route table, api.json and api.md
   models/               stored records (users, sessions, keys, tables, games...)
   db/, encryption/      the bolt database and encryption at rest
   security/, middleware/  sessions, CSRF, API keys, rate limiting
   config/, bootstrap/   configuration and first-run setup
   manage/, control/     the manage commands and the control socket they use
-  logs/, stream/        the owner's activity log and its live updates
-old_php_version/        the original PHP game this one replaces
+  logs/, stream/        the owner's activity log and live updates (SSE)
+  assets/, static/      serving the frontend from disk or the embedded copy
+  language/, botnames/  language.yaml and the bot names file
+  livereload/, healthcheck/  page reload on a frontend change; the health command
 ```
 
 The rules live only on the server. A hand of cards is hidden information, so the browser is told what it may show and which cards are legal, and the server is the only judge of a move.
@@ -368,23 +395,35 @@ go test ./server/game -run XXX -bench 'Expert|Master'
 
 ## HTTP API
 
-The browser uses the same JSON API that scripts can. Every request that changes something is a `POST` carrying the session's CSRF token, or an API key. Refusals come back as `{"error": "<code>"}`, and the codes are listed under `errors:` in `language.yaml`. The main groups:
+The browser uses the same JSON API that scripts can. The full reference, every route with its inputs, replies and who may call it, is [`config/api.md`](config/api.md), with the machine-readable [`config/api.json`](config/api.json) beside it. Both are generated from the code by `scripts/api_docs.sh`, and `go test ./server/routes` fails while they are out of date. A running server also hands them out at `GET /api/api.md` and `GET /api/api.json` to anyone signed in, and renders the reference at `/docs/api`.
+
+**Calling it**
+- A browser session sends its cookie, and every `POST` carries the CSRF token from `GET /api/me`, as `csrf_token` in the body or an `X-CSRF-Token` header.
+- A script sends an API key as `Authorization: Bearer <id>.<secret>` and needs no CSRF token. A few routes (minting keys, deleting your account) take a browser session only.
+- Every request that changes something is a `POST`.
+- A refusal is a JSON object: `error` says what went wrong (for game moves, a code such as `not_your_turn` that the page looks up under `errors:` in `language.yaml`), and on a 4xx `code` is one of a closed set a program can branch on (`not_authenticated`, `not_admin`, `owner_required`, `not_found`, `invalid`, `conflict`, `rate_limited` and a few more, listed in `api.md`).
+
+The main groups:
 
 | Path | What it covers |
 |---|---|
-| `/api/me`, `/api/account/...` | your account: name, avatar, PIN, default bot level, auto play level, sign-in links |
+| `/api/me`, `/api/account/...` | your account: name, avatar, PIN, bot, hint and auto play levels, themes, table pictures, signed-in devices, sign-in links |
 | `/api/tables` | list and create tables |
-| `/api/tables/:id/...` | everything at a table (see below) |
-| `/api/tables/:id/events` | a live Server-Sent Events stream of the table |
+| `/api/tables/{table_id}/...` | everything at a table (see below) |
+| `/api/tables/{table_id}/events`, `/api/lobby/events`, `/api/global/events` | live Server-Sent Events streams |
+| `/api/global`, `/api/dm/...`, `/api/players/{user_id}/presence` | global chat, direct messages, who is online |
 | `/api/games` | finished games and their records |
-| `/api/watch/:code` | read-only watching through a watch link |
-| `/api/admin/...` | player management (any admin, owner and other admins protected) and the owner's settings and keys |
+| `/api/watch/{code}`, `/api/join/{code}` | watching through a watch link; taking a seat (or signing up) through a join link |
+| `/api/signup/...`, `/api/signup-links` | creating an account through a sign-up link; making those links |
+| `/api/admin/...` | player management (any admin, owner and other admins protected), invite links, shared table pictures and default themes, and the owner's game settings and everyone's keys |
+| `/api/owner/...` | the owner's activity log and the ProjectPortal connection |
 | `/api/keys` | your API keys |
 
-The actions under `/api/tables/:id/...` are:
-- **Seats:** `sit`, `leave`, `bot` (with a `level`), `bot/remove`, `bot/level`, `seat/rename`.
-- **The game:** `start`, `bid`, `bury`, `play`, `continue`, `auto-play`, `hint`.
-- **Around it:** `chat`, `history`, `undo`, `redo`.
+The routes under `/api/tables/{table_id}/...` are:
+- **Seats:** `sit`, `leave`, `assign`, `invite`, `bot` (with a `level`), `bot/remove`, `bot/level`, `seat/rename`, `seat/remove`, `seat/look`, `seat/shuffle`, `seat/unshuffle`, `takeover`, `takeover/answer`, `takeover/cancel`.
+- **The game:** `start`, `bid`, `bury`, `play`, `continue`, `reshuffle`, `auto-play`, `hint`, `restart`.
+- **The table:** `powers` (allow hints, undo and reshuffle), `observers`, `trick-pause`, `delete`.
+- **Around it:** `chat`, `chat/{seq}/edit`, `chat/{seq}/delete`, `history`, `record`, `undo`, `redo`, `reset` (step to any move), `resume`.
 
 ## Credits
 
