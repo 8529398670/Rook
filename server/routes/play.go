@@ -35,9 +35,9 @@ func ( handlers *Handlers ) Bid( c fiber.Ctx , in *bidIn ) ( err error ) {
 	id , user := c.Params( "table_id" ) , security.UserFrom( c )
 	var action_err error
 	if body.Amount == 0 {
-		action_err = handlers.Hub.Pass( id , user )
+		action_err = handlers.hub( c ).Pass( id , user )
 	} else {
-		action_err = handlers.Hub.Bid( id , user , body.Amount )
+		action_err = handlers.hub( c ).Bid( id , user , body.Amount )
 	}
 	err = handlers.tableResult( c , id , action_err )
 	return
@@ -48,7 +48,7 @@ func ( handlers *Handlers ) Bid( c fiber.Ctx , in *bidIn ) ( err error ) {
 func ( handlers *Handlers ) Bury( c fiber.Ctx , in *buryIn ) ( err error ) {
 	body := in.buryRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Bury( id , security.UserFrom( c ) , body.Cards , body.Trump ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Bury( id , security.UserFrom( c ) , body.Cards , body.Trump ) )
 	return
 }
 
@@ -57,7 +57,7 @@ func ( handlers *Handlers ) Bury( c fiber.Ctx , in *buryIn ) ( err error ) {
 func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error ) {
 	body := in.playRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Play( id , security.UserFrom( c ) , body.Card ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Play( id , security.UserFrom( c ) , body.Card ) )
 	return
 }
 
@@ -65,7 +65,7 @@ func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error
 // )
 func ( handlers *Handlers ) ContinueHand( c fiber.Ctx , in *continueHandIn ) ( err error ) {
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Continue( id , security.UserFrom( c ) ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Continue( id , security.UserFrom( c ) ) )
 	return
 }
 
@@ -82,7 +82,7 @@ func ( handlers *Handlers ) Reshuffle( c fiber.Ctx , in *reshuffleIn ) ( err err
 		return
 	}
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Reshuffle( id , actor.User , actor.IsAdmin() ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Reshuffle( id , actor.User , actor.IsAdmin() ) )
 	return
 }
 
@@ -100,7 +100,7 @@ type autoPlayRequest struct {
 func ( handlers *Handlers ) SetAutoPlay( c fiber.Ctx , in *setAutoPlayIn ) ( err error ) {
 	body := in.autoPlayRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.SetAutoPlay( id , security.UserFrom( c ) , body.On ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).SetAutoPlay( id , security.UserFrom( c ) , body.On ) )
 	return
 }
 
@@ -118,7 +118,7 @@ func ( handlers *Handlers ) GetHint( c fiber.Ctx , in *getHintIn ) ( err error )
 		return
 	}
 	actor := security.ActorFrom( c )
-	action , hint_err := handlers.Hub.Hint( c.Params( "table_id" ) , user , actor != nil && actor.IsAdmin() )
+	action , hint_err := handlers.hub( c ).Hint( c.Params( "table_id" ) , user , actor != nil && actor.IsAdmin() )
 	if hint_err != nil {
 		err = handlers.tableError( c , hint_err )
 		return

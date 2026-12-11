@@ -206,13 +206,13 @@ const Api = {
 
   // Join links and multi-use sign-up links. The sign-up credential goes in
   // the body, never the URL, so it stays out of server logs.
-  joinInfo( code )             { return this.request( "/api/join/" + encodeURIComponent( code ) ); },
-  joinTable( code )            { return this.post( "/api/join/" + encodeURIComponent( code ) ); },
-  joinSignup( code , name )    { return this.post( "/api/join/" + encodeURIComponent( code ) + "/signup" , { display_name: name } ); },
-  signupInfo( credential )     { return this.post( "/api/signup/info" , { credential: credential } ); },
-  signupMatch( credential , name ) { return this.post( "/api/signup/match" , { credential: credential , display_name: name } ); },
-  signupClaim( credential , userId , pin ) { return this.post( "/api/signup/claim" , { credential: credential , user_id: userId , pin: pin || "" } ); },
-  signupCreate( credential , name ) { return this.post( "/api/signup/create" , { credential: credential , display_name: name } ); },
+  joinInfo( code )             { return this.request( "/api/table-join/" + encodeURIComponent( code ) ); },
+  joinTable( code )            { return this.post( "/api/table-join/" + encodeURIComponent( code ) ); },
+  joinSignup( code , name )    { return this.post( "/api/table-join/" + encodeURIComponent( code ) + "/signup" , { display_name: name } ); },
+  signupInfo( credential )     { return this.post( "/api/join/info" , { credential: credential } ); },
+  signupMatch( credential , name ) { return this.post( "/api/join/match" , { credential: credential , display_name: name } ); },
+  signupClaim( credential , userId , pin ) { return this.post( "/api/join/claim" , { credential: credential , user_id: userId , pin: pin || "" } ); },
+  signupCreate( credential , name ) { return this.post( "/api/join/create" , { credential: credential , display_name: name } ); },
 
   // Card tables. Every action answers with the caller's fresh table view, so
   // the screen can update at once rather than waiting for the stream. The

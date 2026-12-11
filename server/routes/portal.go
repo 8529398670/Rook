@@ -20,7 +20,7 @@ import (
 type portalAccountRow struct {
 	ID          uint64      `json:"id"`
 	DisplayName string      `json:"display_name"`
-	Keys        []fiber.Map `json:"keys" jsonschema_description:"Its live keys, newest first (API key rows)."`
+	Keys        []apiKeyRow `json:"keys" jsonschema_description:"Its live keys, newest first."`
 	SignsInOwner bool       `json:"signs_in_owner" jsonschema_description:"Whether it may sign you, the owner, in (owner_sign_in)."`
 }
 
@@ -37,13 +37,13 @@ type portalReply struct {
 //     description="The service accounts ProjectPortal works through, each with its live keys and when they expire.",
 // )
 func ( handlers *Handlers ) getPortal( c fiber.Ctx , in *apidoc.None ) ( reply *portalReply , err error ) {
-	accounts , err := models.PortalAccounts( handlers.Store )
+	accounts , err := models.PortalAccounts( handlers.store( c ) )
 	if err != nil { return }
 	reply = &portalReply{ Accounts: []portalAccountRow{} }
 	for _ , account := range accounts {
-		row := portalAccountRow{ ID: account.User.ID , DisplayName: account.User.DisplayName , Keys: []fiber.Map{} , SignsInOwner: account.User.SignsInOwner }
+		row := portalAccountRow{ ID: account.User.ID , DisplayName: account.User.DisplayName , Keys: []apiKeyRow{} , SignsInOwner: account.User.SignsInOwner }
 		for _ , key := range account.Keys {
-			row.Keys = append( row.Keys , apiKeyRow( key , account.User.DisplayName ) )
+			row.Keys = append( row.Keys , newAPIKeyRow( key , account.User.DisplayName ) )
 		}
 		reply.Accounts = append( reply.Accounts , row )
 	}
@@ -60,17 +60,24 @@ type portalConnectRequest struct {
 // one more admin key for it that may make keys and never sign-in links.
 //
 // @route("POST /api/owner/portal/connect", summary="Connect ProjectPortal",
-//     tag="Owner", role=OWNER, feature="api_keys", status=201,
+//     tag="Owner", role=OWNER, feature="api_keys", status=201, errors=(403, 409),
 //     description="Makes the service account named name (ProjectPortal when left out) if there is none, and "
 //         "one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes "
 //         "sign-in links for other admins. owner_sign_in true also lets it sign you, the owner, in. Answers with the key and its credential, shown only now: paste it into "
 //         "ProjectPortal as this app's admin key.",
 // )
-func ( handlers *Handlers ) connectPortal( c fiber.Ctx , in *portalConnectRequest ) ( err error ) {
+func ( handlers *Handlers ) connectPortal( c fiber.Ctx , in *portalConnectRequest ) ( reply *newAPIKeyReply , err error ) {
 	name := in.Name
 	if name == "" { name = models.DefaultPortalName }
 	ttl := time.Duration( in.Days ) * 24 * time.Hour
-	credential , key , user , connect_err := models.ConnectPortal( handlers.Store , security.UserFrom( c ).ID , name , ttl )
+	// A key in control lists and creates instances (spec INST-33), so making
+	// one waits for the owner's two-factor, as a second instance does (INST-23).
+	if security.InControl( c ) && handlers.cfg().Instances.OwnerTwoFactorRequired && security.UserFrom( c ).TwoFactorOn() == false {
+		err = refuse( fiber.StatusForbidden , "turn two-factor sign-in on for your account before connecting ProjectPortal to the whole server" + handlers.twoFactorOffHint() ).coded( apidoc.CodeTwoFactorNeeded )
+		return
+	}
+	if err = handlers.accountRoom( c ); err != nil { return }
+	credential , key , user , connect_err := models.ConnectPortal( handlers.store( c ) , security.UserFrom( c ).ID , name , ttl )
 	switch {
 	case errors.Is( connect_err , models.ErrBadPortalName ):
 		err = refuse( fiber.StatusBadRequest , connect_err.Error() )
@@ -82,18 +89,15 @@ func ( handlers *Handlers ) connectPortal( c fiber.Ctx , in *portalConnectReques
 		err = refuse( fiber.StatusForbidden , "only the owner connects ProjectPortal" ).coded( apidoc.CodeOwnerRequired )
 		return
 	case connect_err != nil:
-		err = internalFailure( connect_err )
+		err = connect_err
 		return
 	}
 	if in.OwnerSignIn != nil {
-		if err = models.SetPortalSignsInOwner( handlers.Store , security.UserFrom( c ).ID , user.ID , *in.OwnerSignIn ); err != nil { return }
+		if err = models.SetPortalSignsInOwner( handlers.store( c ) , security.UserFrom( c ).ID , user.ID , *in.OwnerSignIn ); err != nil { return }
 		handlers.audit( c , logs.KindAdmin , "portal owner sign-in set" , fiber.Map{ "user_id": user.ID , "on": *in.OwnerSignIn } )
 	}
+	reply = &newAPIKeyReply{ apiKeyRow: newAPIKeyRow( key , user.DisplayName ) , Credential: credential }
 	handlers.audit( c , logs.KindAdmin , "portal connected" , fiber.Map{ "user_id": user.ID , "key_id": key.ID , "expires_at": key.ExpiresAt } )
-	// The credential appears here and nowhere else, ever.
-	row := apiKeyRow( key , user.DisplayName )
-	row[ "credential" ] = credential
-	err = c.Status( fiber.StatusCreated ).JSON( row )
 	return
 }
 
@@ -114,7 +118,7 @@ type portalDisconnectReply struct {
 //         "keys made. The account stays, with no way in, until Connect gives it a key again.",
 // )
 func ( handlers *Handlers ) disconnectPortal( c fiber.Ctx , in *portalDisconnectRequest ) ( reply *portalDisconnectReply , err error ) {
-	revoked , disconnect_err := models.DisconnectPortal( handlers.Store , security.UserFrom( c ).ID , in.UserID )
+	revoked , disconnect_err := models.DisconnectPortal( handlers.store( c ) , security.UserFrom( c ).ID , in.UserID )
 	switch {
 	case errors.Is( disconnect_err , db.ErrNotFound ) || errors.Is( disconnect_err , models.ErrNotService ):
 		err = refuse( fiber.StatusNotFound , "no such service account" )
@@ -143,7 +147,7 @@ type portalOwnerSignInRequest struct {
 //         "already made still work until used or expired; Disconnect voids them.",
 // )
 func ( handlers *Handlers ) setPortalOwnerSignIn( c fiber.Ctx , in *portalOwnerSignInRequest ) ( reply *okReply , err error ) {
-	set_err := models.SetPortalSignsInOwner( handlers.Store , security.UserFrom( c ).ID , in.UserID , in.On )
+	set_err := models.SetPortalSignsInOwner( handlers.store( c ) , security.UserFrom( c ).ID , in.UserID , in.On )
 	switch {
 	case errors.Is( set_err , db.ErrNotFound ) || errors.Is( set_err , models.ErrNotService ):
 		err = refuse( fiber.StatusNotFound , "no such service account" )
@@ -160,6 +164,11 @@ func ( handlers *Handlers ) setPortalOwnerSignIn( c fiber.Ctx , in *portalOwnerS
 	return
 }
 
+type ownerLoginLinkReply struct {
+	loginLinkReply
+	UserID uint64 `json:"user_id" jsonschema_description:"The owner's account id here."`
+}
+
 // portalOwnerLoginLink is owner_sign_in: ProjectPortal's service account
 // asking for a login link for the owner, which the owner allowed. Its key
 // made it, so revoking the key voids it.
@@ -171,13 +180,13 @@ func ( handlers *Handlers ) setPortalOwnerSignIn( c fiber.Ctx , in *portalOwnerS
 //         "once, for 15 minutes, and user_id, the owner's id here. Two-factor sign-in still asks for a code.",
 //     mcp_http="ProjectPortal's own call: a way in as the owner is never an agent's tool.",
 // )
-func ( handlers *Handlers ) portalOwnerLoginLink( c fiber.Ctx , in *apidoc.None ) ( err error ) {
+func ( handlers *Handlers ) portalOwnerLoginLink( c fiber.Ctx , in *apidoc.None ) ( reply *ownerLoginLinkReply , err error ) {
 	actor := security.ActorFrom( c )
 	if actor.User.IsService() == false {
 		err = refuse( fiber.StatusForbidden , "only ProjectPortal's service account may ask for this" ).coded( apidoc.CodeForbidden )
 		return
 	}
-	credential , ttl , owner_id , issue_err := models.IssuePortalOwnerLink( handlers.Store , actor.User.ID , actor.LineageKey() )
+	credential , info , owner_id , issue_err := models.IssuePortalOwnerLink( handlers.store( c ) , actor.User.ID , actor.LineageKey() )
 	switch {
 	case errors.Is( issue_err , models.ErrOwnerSignInOff ):
 		err = refuse( fiber.StatusForbidden , issue_err.Error() )
@@ -186,9 +195,14 @@ func ( handlers *Handlers ) portalOwnerLoginLink( c fiber.Ctx , in *apidoc.None 
 		err = issue_err
 		return
 	}
-	handlers.audit( c , logs.KindAuth , "owner login link made for the portal" , fiber.Map{ "service_id": actor.User.ID , "expires_in_seconds": int( ttl.Seconds() ) } )
-	reply := loginLinkReply( credential , ttl )
-	reply[ "user_id" ] = owner_id
-	err = c.JSON( reply )
+	handlers.audit( c , logs.KindAuth , "owner login link made for the portal" , fiber.Map{ "service_id": actor.User.ID , "expires_at": info.ExpiresAt } )
+	reply = &ownerLoginLinkReply{ loginLinkReply: newLoginLinkReply( credential , info ) , UserID: owner_id }
 	return
+}
+
+// twoFactorOffHint finishes a two_factor_needed refusal when the server has
+// two-factor switched off, since the owner cannot turn it on until it is.
+func ( handlers *Handlers ) twoFactorOffHint() string {
+	if handlers.cfg().TwoFactorEnabled { return "" }
+	return "; two-factor sign-in is off on this server, so switch two_factor on in Settings first"
 }

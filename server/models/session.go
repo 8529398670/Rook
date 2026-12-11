@@ -10,8 +10,6 @@ import (
 	encryption "rook/server/encryption"
 )
 
-var ErrAccountDisabled = errors.New( "account is disabled" )
-
 // Session is the server side of a login. The cookie never carries the user id
 // or the role -- only an opaque reference -- so revoking access is a matter of
 // deleting this record, with no token denylist to maintain.
@@ -25,9 +23,9 @@ type Session struct {
 	CSRFToken  string    `json:"csrf_token"`
 	CreatedAt  time.Time `json:"created_at"`
 	ExpiresAt  time.Time `json:"expires_at"`
-	// What the account's owner sees on their devices list. All optional: the
-	// address and browser are recorded just after the session is made, and a
-	// session from before they existed has none.
+	// What the account owner sees on their devices list. All three are
+	// optional: the address and browser are recorded just after the session
+	// is made, and a session from before they existed has none.
 	IP         string     `json:"ip,omitempty"`
 	UserAgent  string     `json:"user_agent,omitempty"`
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
@@ -62,18 +60,63 @@ const sessionLabelMax = 80
 // the difference cannot be used to find out which ids exist.
 var ErrSessionNotFound = errors.New( "session not found" )
 
-func splitCredential( raw string ) ( id string , secret string , ok bool ) {
-	parts := strings.SplitN( raw , "." , 2 )
-	if len( parts ) != 2 || parts[ 0 ] == "" || parts[ 1 ] == "" { return }
-	id , secret , ok = parts[ 0 ] , parts[ 1 ] , true
+
+// splitCredential takes a credential apart for a lookup in store, and refuses
+// one that was not issued for it (INST-12, INST-16):
+//
+//   - three parts, "<scope>.<id>.<secret>": the scope must be store's own;
+//   - two parts, "<id>.<secret>", from before instances: only where store
+//     still takes them (db.Store.AcceptsLegacy).
+//
+// This is the second wall between instances. The first is that a request only
+// ever holds its own instance's database; this one means a credential from
+// instance A presented to instance B's database fails even if the wrong
+// database were bound.
+func splitCredential( store *db.Store , raw string ) ( id string , secret string , ok bool ) {
+	parts := strings.Split( raw , "." )
+	switch {
+	case len( parts ) == 3 && store.Scope() != "" && parts[ 0 ] == store.Scope():
+		id , secret = parts[ 1 ] , parts[ 2 ]
+	case len( parts ) == 2 && store.AcceptsLegacy():
+		id , secret = parts[ 0 ] , parts[ 1 ]
+	default:
+		return
+	}
+	ok = id != "" && secret != ""
+	if ok == false { id , secret = "" , "" }
 	return
 }
 
-// newSession builds a session without storing it. Callers store it inside a
-// transaction that also checks the account is enabled -- RedeemLoginToken
-// and CreateSession -- so a session can never be written for an account that
-// was disabled a moment earlier.
-func newSession( user_id uint64 , ttl time.Duration ) ( session_id string , credential string , session *Session ) {
+// splitAnyScope is splitCredential without the scope check, for reading the
+// id out of a credential this server already resolved (the caller's own
+// session). It never decides who someone is.
+func splitAnyScope( raw string ) ( id string , secret string , ok bool ) {
+	parts := strings.Split( raw , "." )
+	switch len( parts ) {
+	case 3:
+		id , secret = parts[ 1 ] , parts[ 2 ]
+	case 2:
+		id , secret = parts[ 0 ] , parts[ 1 ]
+	default:
+		return
+	}
+	ok = id != "" && secret != ""
+	return
+}
+
+// joinCredential is the one place a credential is spelled: scoped when the
+// database has a scope, the two-part shape when it has none.
+func joinCredential( store *db.Store , id string , secret string ) ( credential string ) {
+	credential = id + "." + secret
+	if store.Scope() != "" { credential = store.Scope() + "." + credential }
+	return
+}
+
+// newSession builds a session without storing it. Its callers --
+// startSignInTx, FinishChallenge, JoinInviteLink -- store it in the
+// same transaction that checks the link and the account are still good, so
+// there is deliberately no CreateSession that writes one on its own.
+func newSession( store *db.Store , user_id uint64 , ttl time.Duration ) ( session_id string , credential string , session *Session ) {
 	session_id = encryption.GenerateURLToken( 16 )
 	secret := encryption.GenerateURLToken( 32 )
 	now := time.Now().UTC()
@@ -84,40 +127,7 @@ func newSession( user_id uint64 , ttl time.Duration ) ( session_id string , cred
 		CreatedAt:  now,
 		ExpiresAt:  now.Add( ttl ),
 	}
-	credential = session_id + "." + secret
-	return
-}
-
-// CreateSession signs an account in directly, for the ways in that are not a
-// one-time login link: signing up or back in through a join or sign-up link.
-// A login link goes through RedeemLoginToken instead, which spends the link
-// in the same transaction.
-//
-// The account is re-read inside the transaction that stores the session, for
-// the same reason as there: a sign-in racing SetUserDisabled either lands
-// first (and is deleted with the rest) or second (and is refused).
-func CreateSession( store *db.Store , user_id uint64 , ttl time.Duration ) ( credential string , session *Session , err error ) {
-	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
-		owner := &User{}
-		if tx_err = tx.Get( db.BucketUsers , encryption.Uint64ToBytes( user_id ) , owner ); tx_err != nil { return }
-		if owner.Disabled() {
-			tx_err = ErrAccountDisabled
-			return
-		}
-		// A service account (ProjectPortal's, portal.go) has API keys only,
-		// and is never signed into.
-		if owner.IsService() {
-			tx_err = ErrServiceAccount
-			return
-		}
-		session_id , new_credential , new_session := newSession( user_id , ttl )
-		if tx_err = tx.Put( db.BucketSessions , []byte( session_id ) , new_session ); tx_err != nil { return }
-		credential , session = new_credential , new_session
-		return
-	} )
-	if err != nil {
-		credential , session = "" , nil
-	}
+	credential = joinCredential( store , session_id , secret )
 	return
 }
 
@@ -126,7 +136,7 @@ func CreateSession( store *db.Store , user_id uint64 , ttl time.Duration ) ( cre
 // disabled user. Callers only ever need to ask "am I logged in", and folding
 // every failure into the same answer avoids leaking which check failed.
 func LoadSession( store *db.Store , credential string ) ( session *Session , user *User ) {
-	session_id , secret , ok := splitCredential( credential )
+	session_id , secret , ok := splitCredential( store , credential )
 	if ok == false { return }
 
 	found := &Session{}
@@ -153,7 +163,7 @@ func LoadSession( store *db.Store , credential string ) ( session *Session , use
 // that worked should not fail over what the devices list will show. An update
 // rather than a write, so it cannot bring back a session that has just ended.
 func RecordSessionDevice( store *db.Store , credential string , ip string , user_agent string ) {
-	session_id , _ , ok := splitCredential( credential )
+	session_id , _ , ok := splitCredential( store , credential )
 	if ok == false { return }
 	now := time.Now().UTC()
 	store.UpdateValue( db.BucketSessions , []byte( session_id ) ,
@@ -167,21 +177,48 @@ func RecordSessionDevice( store *db.Store , credential string , ip string , user
 		} )
 }
 
-// TouchSession records use at most once per sessionTouchInterval, for the
-// devices list's "last seen". It does not move the session's end: Rook's
-// sessions last session_ttl_seconds from signing in. Failures are ignored for
-// the same reason as RecordSessionDevice.
-func TouchSession( store *db.Store , session *Session ) {
+// sessionExpiry is when a session used now should end: ttl from now, but never
+// later than max_age after it was signed in, and never earlier than it already
+// ends, so shortening the ttl does not cut off a session mid-use.
+func sessionExpiry( session *Session , now time.Time , ttl time.Duration , max_age time.Duration ) ( expires time.Time ) {
+	expires = now.Add( ttl )
+	if limit := session.CreatedAt.Add( max_age ); expires.After( limit ) {
+		expires = limit
+	}
+	if expires.Before( session.ExpiresAt ) {
+		expires = session.ExpiresAt
+	}
+	return
+}
+
+// TouchSession records use at most once per sessionTouchInterval, and moves the
+// session's end out in the same write, so someone using the app every day is
+// not signed out at a date set when they signed in. Without a password that
+// would mean asking an admin for a new link. extended says the end moved, which
+// is the caller's cue to send the cookie again: it has its own expiry.
+//
+// It is called for requests a person made, not from LoadSession: a live stream
+// re-checking its session every few seconds is not the person being there.
+// Failures are ignored for the same reason as touchAPIKey.
+func TouchSession( store *db.Store , session *Session , ttl time.Duration , max_age time.Duration ) ( extended bool ) {
 	now := time.Now().UTC()
-	if session == nil || session.ID == "" { return }
-	if session.LastSeenAt != nil && now.Sub( *session.LastSeenAt ) < sessionTouchInterval { return }
-	store.UpdateValue( db.BucketSessions , []byte( session.ID ) ,
+	if session.LastSeenAt != nil && now.Sub( *session.LastSeenAt ) < sessionTouchInterval {
+		return
+	}
+	expires := sessionExpiry( session , now , ttl , max_age )
+	update_err := store.UpdateValue( db.BucketSessions , []byte( session.ID ) ,
 		func() any { return &Session{} } ,
 		func( item any ) ( mutate_err error ) {
-			item.( *Session ).LastSeenAt = &now
+			stored := item.( *Session )
+			stored.LastSeenAt = &now
+			stored.ExpiresAt = expires
 			return
 		} )
 	session.LastSeenAt = &now
+	if update_err != nil { return }
+	extended = expires.After( session.ExpiresAt )
+	session.ExpiresAt = expires
+	return
 }
 
 // ListSessionsForUser is an account's live sessions, newest first.
@@ -235,7 +272,6 @@ func LabelSession( store *db.Store , user_id uint64 , session_id string , label 
 	return
 }
 
-
 // RevokeSession ends one of an account's own sessions. The ownership check and
 // the delete share a transaction, so what was checked is what goes.
 func RevokeSession( store *db.Store , user_id uint64 , session_id string ) ( err error ) {
@@ -272,7 +308,7 @@ func RevokeOtherSessions( store *db.Store , user_id uint64 , keep_session_id str
 }
 
 func DestroySession( store *db.Store , credential string ) ( err error ) {
-	session_id , _ , ok := splitCredential( credential )
+	session_id , _ , ok := splitCredential( store , credential )
 	if ok == false { return }
 	err = store.Delete( db.BucketSessions , []byte( session_id ) )
 	return
@@ -280,9 +316,9 @@ func DestroySession( store *db.Store , credential string ) ( err error ) {
 
 // destroySessionsForUser deletes every session an account holds, inside the
 // caller's transaction. It is not exported because deleting sessions is only
-// ever half of a revocation: SetUserDisabled, RevokeAllCredentials and
-// DeleteUser run it together with the account change in one transaction, so
-// a sign-in at the same moment either lands before (and its session is
+// ever half of a revocation: SetUserDisabled and RevokeAllCredentials run it
+// together with the account change in one transaction, so a login link
+// redeemed at the same moment either lands before (and its session is
 // deleted here) or after (and sees the change).
 func destroySessionsForUser( tx *db.Tx , user_id uint64 ) ( removed int , err error ) {
 	removed , err = tx.DeleteWhere( db.BucketSessions ,

@@ -26,6 +26,7 @@ import (
 	fs "io/fs"
 	mime "mime"
 	path "path"
+	regexp "regexp"
 	strings "strings"
 
 	fiber "github.com/gofiber/fiber/v3"
@@ -40,23 +41,60 @@ var alwaysFreshExtensions = map[string]bool{
 
 const binaryCacheSeconds = 60 * 60 * 24 * 7 // 7 days
 
-// Go's built-in MIME table has no entry for web fonts, and a minimal Alpine
-// image has no /etc/mime.types to fall back on, so a vendored .woff2 would go
-// out as application/octet-stream. Browsers tolerate that for fonts, but
-// there is no reason to make them.
+// The paths of the app's screens and cards, as index.html declares them
+// (<section class="view" data-view="users" data-path="/admin/users">).
+var screenPath = regexp.MustCompile( `data-path="/([a-z0-9-]+(?:/[a-z0-9-]+)*)"` )
+
+// The signed-out page says why someone is there by its path: a login link that
+// did not work, a sign-in that took too long, a session that ended.
+var signedOutPaths = map[string]bool{
+	"signed-out/invalid": true, "signed-out/expired": true, "signed-out/ended": true,
+}
+
+// Go's built-in MIME table has no web fonts, and the OS one it consults (if
+// any) varies by machine. The vendored icon font needs these.
 func init() {
 	mime.AddExtensionType( ".woff2" , "font/woff2" )
-	mime.AddExtensionType( ".webmanifest" , "application/manifest+json" )
-	mime.AddExtensionType( ".ico" , "image/x-icon" )
+	mime.AddExtensionType( ".woff" , "font/woff" )
 }
 
 type Server struct {
+	// NotFound answers a path with nothing behind it. main.go wraps it so a
+	// browser gets the error page; a stylesheet or script tag keeps this plain
+	// text, which is what makes a missing asset easy to read in the console.
+	NotFound fiber.Handler
+
+	// IndexFor, when set, names the page a request gets in place of
+	// index.html. Rook serves the owner's control session its own console
+	// (owner/index.html, the template's) and everyone else the card room.
+	IndexFor func( c fiber.Ctx ) ( name string )
+
 	fsys      fs.FS
 	indexFile string
 }
 
+// index is the page this request gets for index.html.
+func ( server *Server ) index( c fiber.Ctx ) ( name string ) {
+	name = server.indexFile
+	if server.IndexFor == nil { return }
+	if other := server.IndexFor( c ); other != "" && server.isFile( other ) { name = other }
+	return
+}
+
 func New( fsys fs.FS ) ( server *Server , err error ) {
-	server = &Server{ fsys: fsys , indexFile: "index.html" }
+	server = &Server{ NotFound: plainNotFound , fsys: fsys , indexFile: "index.html" }
+	return
+}
+
+// FS is the files being served, for what is made from them (server/brand
+// reads an app's own static/icon.png).
+func ( server *Server ) FS() ( result fs.FS ) {
+	result = server.fsys
+	return
+}
+
+func plainNotFound( c fiber.Ctx ) ( err error ) {
+	err = c.Status( fiber.StatusNotFound ).SendString( "Not found" )
 	return
 }
 
@@ -65,10 +103,8 @@ func New( fsys fs.FS ) ( server *Server , err error ) {
 // fs.FS already refuses these -- fs.ValidPath rejects any path containing a
 // ".." element. That stops a request *naming* a path outside the root; what
 // stops a symlink inside the root from *pointing* outside it is the os.Root
-// that server/assets opens for the disk case. This check is here so such a
-// request answers 404 directly instead of falling through to the index.html
-// fallback, which is clearer to whoever reads the access log, and so the
-// intent is stated rather than left as a property of the standard library.
+// that server/assets opens for the disk case. This check is here so the intent
+// is stated rather than left as a property of the standard library.
 func hasDotDot( request_path string ) ( result bool ) {
 	normalised := strings.ReplaceAll( request_path , "\\" , "/" )
 	for _ , segment := range strings.Split( normalised , "/" ) {
@@ -126,31 +162,24 @@ func contentType( name string ) ( result string ) {
 // everything, so any route declared after it is unreachable.
 func ( server *Server ) Handler( c fiber.Ctx ) ( err error ) {
 	request_path := c.Params( "*" )
-	if request_path == "" || strings.HasSuffix( request_path , "/" ) {
+	page := strings.Trim( request_path , "/" )
+	if request_path == "" {
+		request_path = server.index( c )
+	} else if strings.HasSuffix( request_path , "/" ) {
 		request_path = path.Join( request_path , server.indexFile )
 	}
 
+	// No blanket fallback to index.html. Each screen is a path (/admin/users)
+	// that index.html declares; those, and the signed-out reasons, get
+	// index.html, and anything else is a real 404. The pages with a
+	// credential in the path have their own routes (/login/*, /join/*).
 	name , ok := resolve( request_path )
-	if ok == false {
-		err = c.Status( fiber.StatusNotFound ).SendString( "Not found" )
-		return
+	if ( ok == false || server.isFile( name ) == false ) && ( signedOutPaths[ page ] || server.isScreenOf( server.index( c ) , page ) ) {
+		name , ok = server.index( c ) , true
 	}
-
-	if server.isFile( name ) == false {
-		// A path with no extension is a client-side route ("/settings"), so
-		// hand back index.html and let the browser router take over. A path
-		// that names a file and is missing is a genuine 404 -- answering that
-		// with HTML would leave the browser parsing a page as a stylesheet
-		// and reporting a confusing MIME error instead of the real problem.
-		if path.Ext( name ) != "" {
-			err = c.Status( fiber.StatusNotFound ).SendString( "Not found" )
-			return
-		}
-		name = server.indexFile
-		if server.isFile( name ) == false {
-			err = c.Status( fiber.StatusNotFound ).SendString( "Not found" )
-			return
-		}
+	if ok == false || server.isFile( name ) == false {
+		err = server.NotFound( c )
+		return
 	}
 
 	if alwaysFreshExtensions[ strings.ToLower( path.Ext( name ) ) ] == false {
@@ -167,25 +196,48 @@ func ( server *Server ) Handler( c fiber.Ctx ) ( err error ) {
 	return
 }
 
+// IsScreen reports whether index.html declares page (no leading slash) as a
+// screen's or card's data-path. index.html is read each time, so a pruned
+// feature or a new screen needs nothing registered here, and only a path with
+// no file behind it ever asks.
+func ( server *Server ) IsScreen( page string ) ( result bool ) {
+	result = server.isScreenOf( server.indexFile , page )
+	return
+}
+
+func ( server *Server ) isScreenOf( index string , page string ) ( result bool ) {
+	if page == "" { return }
+	body , read_err := fs.ReadFile( server.fsys , index )
+	if read_err != nil { return }
+	for _ , match := range screenPath.FindAllSubmatch( body , -1 ) {
+		if string( match[ 1 ] ) == page {
+			result = true
+			return
+		}
+	}
+	return
+}
+
 // ServeIndex answers with index.html whatever the path, for routes the
 // browser app handles itself (the login link's confirmation page). Those
 // URLs carry a credential, so the page is no-store: not even the browser
 // keeps a copy filed under it.
 func ( server *Server ) ServeIndex( c fiber.Ctx ) ( err error ) {
-	if server.isFile( server.indexFile ) == false {
-		err = c.Status( fiber.StatusNotFound ).SendString( "Not found" )
+	index := server.index( c )
+	if server.isFile( index ) == false {
+		err = server.NotFound( c )
 		return
 	}
-	err = server.sendText( c , server.indexFile , false )
+	err = server.sendText( c , index , false )
 	return
 }
 
 // ServeFile answers with one named page whatever the path, for a route
-// whose page reads its own URL (/docs/api). no-store, like every route in the
-// table rather than the files behind the catch-all.
+// whose page reads its own URL (/docs/api, /docs/mcp). no-store, like every
+// route in the table rather than the files behind the catch-all.
 func ( server *Server ) ServeFile( c fiber.Ctx , name string ) ( err error ) {
 	if server.isFile( name ) == false {
-		err = c.Status( fiber.StatusNotFound ).SendString( "Not found" )
+		err = server.NotFound( c )
 		return
 	}
 	err = server.sendText( c , name , false )
@@ -199,7 +251,7 @@ func ( server *Server ) ServeFile( c fiber.Ctx , name string ) ( err error ) {
 func ( server *Server ) sendText( c fiber.Ctx , name string , keep bool ) ( err error ) {
 	body , read_err := fs.ReadFile( server.fsys , name )
 	if read_err != nil {
-		err = c.Status( fiber.StatusNotFound ).SendString( "Not found" )
+		err = server.NotFound( c )
 		return
 	}
 

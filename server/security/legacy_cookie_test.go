@@ -3,7 +3,6 @@ package security
 import (
 	http "net/http"
 	httptest "net/http/httptest"
-	filepath "path/filepath"
 	strings "strings"
 	testing "testing"
 	time "time"
@@ -11,7 +10,7 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	config "rook/server/config"
-	db "rook/server/db"
+	instances "rook/server/instances"
 	encryption "rook/server/encryption"
 	models "rook/server/models"
 )
@@ -26,23 +25,21 @@ type legacyFixture struct {
 
 func newLegacyFixture( t *testing.T ) ( fixture *legacyFixture ) {
 	t.Helper()
-	cfg := &config.Config{
-		SecretKey:     encryption.GenerateKeyHex(),
-		DatabasePath:  filepath.Join( t.TempDir() , "app.db" ),
-		EncryptAtRest: true,
-		CookieName:    "session",
-		SecureCookies: true,
-		SessionTTL:    time.Hour,
-	}
-	store , err := db.Open( cfg )
+	cfg , err := config.ForTest( t.TempDir() )
 	if err != nil { t.Fatal( err ) }
-	t.Cleanup( func() { store.Close() } )
-	user , err := models.CreateUser( store , "Alice" , models.RoleUser )
+	cfg.CookieName , cfg.SecureCookies , cfg.SessionTTL = "session" , true , time.Hour
+	manager , err := instances.Open( cfg )
 	if err != nil { t.Fatal( err ) }
-	credential , _ , err := models.CreateSession( store , user.ID , time.Hour )
+	t.Cleanup( func() { manager.Close() } )
+	instance , err := manager.Create( "Default" )
+	if err != nil { t.Fatal( err ) }
+	store , release , err := manager.Acquire( instance.IID )
+	if err != nil { t.Fatal( err ) }
+	t.Cleanup( release )
+	credential , _ , err := models.CreateUserSignedIn( store , "Alice" , models.RoleUser , time.Hour )
 	if err != nil { t.Fatal( err ) }
 
-	guard := New( store , cfg )
+	guard := New( manager , config.NewHolder( cfg ) )
 	app := fiber.New()
 	app.Use( guard.LoadUser )
 	app.Get( "/whoami" , func( c fiber.Ctx ) ( err error ) {

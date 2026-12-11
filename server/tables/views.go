@@ -261,8 +261,8 @@ func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view
 		view.CanReshuffle = state.Phase == game.PhaseBidding && state.LastBid[ you ] == 0 && state.Passed[ you ] == false
 	}
 	if you >= 0 || viewer.Admin {
-		view.JoinCode = table.JoinCode
-		view.WatchCode = table.WatchCode
+		view.JoinCode = hub.ShareCode( table.JoinCode )
+		view.WatchCode = hub.ShareCode( table.WatchCode )
 	}
 	if table.Game != nil {
 		game_view := table.Game.ViewFor( perspective )

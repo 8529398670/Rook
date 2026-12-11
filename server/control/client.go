@@ -11,9 +11,16 @@ import (
 	http "net/http"
 	time "time"
 
+	backup "rook/server/backup"
 	config "rook/server/config"
+	instances "rook/server/instances"
 	models "rook/server/models"
 )
+
+// backupTimeout bounds a backup, which unlike every other call here takes as
+// long as the data is big. A local server that has said nothing for this long
+// is not going to.
+const backupTimeout = 30 * time.Minute
 
 // ErrNoServer means nothing is listening on the control socket, which is the
 // normal state on a fresh install or with the server stopped. Callers treat
@@ -25,14 +32,20 @@ var ErrNoServer = errors.New( "control: no server is listening" )
 // instead -- but net/http still requires one to be present.
 type Client struct {
 	http *http.Client
+	// long is the same connection without the short deadline, for the one
+	// call that takes as long as the data is big.
+	long *http.Client
 	path string
+	// Scope is sent as X-Instance on every request when set: an instance
+	// id, or "c" for the owner's own account.
+	Scope string
 }
 
 // Dial connects to the control socket, returning ErrNoServer if no server
 // holds it. It performs a real request rather than only opening the socket,
 // so a socket file left behind by a killed process is reported as absent
 // instead of appearing live and then hanging on first use.
-func Dial( cfg *config.Config ) ( client *Client , err error ) {
+func Dial( cfg *config.Config , scope string ) ( client *Client , err error ) {
 	if cfg.ControlSocketEnabled == false {
 		err = ErrNoServer
 		return
@@ -46,7 +59,8 @@ func Dial( cfg *config.Config ) ( client *Client , err error ) {
 		return
 	}
 	candidate := &Client{
-		path: socket_path,
+		path:  socket_path,
+		Scope: scope,
 		http: &http.Client{
 			Timeout: 10 * time.Second,
 			Transport: &http.Transport{
@@ -58,6 +72,8 @@ func Dial( cfg *config.Config ) ( client *Client , err error ) {
 			},
 		},
 	}
+
+	candidate.long = &http.Client{ Timeout: backupTimeout , Transport: candidate.http.Transport }
 
 	if _ , health_err := candidate.Health(); health_err != nil {
 		err = ErrNoServer
@@ -93,6 +109,11 @@ type errorBody struct {
 // is turned into the server's own error message, so the CLI reports the same
 // wording the server used rather than a bare status code.
 func ( client *Client ) do( method string , path string , body any , out any ) ( err error ) {
+	err = client.send( client.http , method , path , body , out )
+	return
+}
+
+func ( client *Client ) send( caller *http.Client , method string , path string , body any , out any ) ( err error ) {
 	var payload io.Reader
 	if body != nil {
 		encoded , encode_err := json.Marshal( body )
@@ -108,8 +129,11 @@ func ( client *Client ) do( method string , path string , body any , out any ) (
 	if body != nil {
 		request.Header.Set( "Content-Type" , "application/json" )
 	}
+	if client.Scope != "" {
+		request.Header.Set( ScopeHeader , client.Scope )
+	}
 
-	response , err := client.http.Do( request )
+	response , err := caller.Do( request )
 	if err != nil { return }
 	defer response.Body.Close()
 
@@ -132,8 +156,30 @@ func ( client *Client ) do( method string , path string , body any , out any ) (
 	return
 }
 
+// Backup asks the server to write a backup, and waits for it.
+func ( client *Client ) Backup( options backup.Options ) ( result backup.Result , err error ) {
+	request := BackupRequest{ Out: options.Out , IncludeKey: options.IncludeKey }
+	err = client.send( client.long , http.MethodPost , "/v1/backup" , request , &result )
+	return
+}
+
+// RestoreInstance asks the server to put one instance's export back, and
+// waits for it.
+func ( client *Client ) RestoreInstance( options backup.InstanceRestoreOptions ) ( result backup.InstanceRestoreResult , err error ) {
+	request := RestoreInstanceRequest{ From: options.From , IID: options.IID , KeyFile: options.KeyFile }
+	err = client.send( client.long , http.MethodPost , "/v1/instances/restore" , request , &result )
+	return
+}
+
 func ( client *Client ) Health() ( health HealthResponse , err error ) {
 	err = client.do( http.MethodGet , "/v1/health" , nil , &health )
+	return
+}
+
+// ListInstances is `manage list-instances` over the socket.
+func ( client *Client ) ListInstances() ( list []instances.Instance , err error ) {
+	list = []instances.Instance{}
+	err = client.do( http.MethodGet , "/v1/instances" , nil , &list )
 	return
 }
 
@@ -143,14 +189,14 @@ func ( client *Client ) ListUsers() ( users []UserResponse , err error ) {
 	return
 }
 
-func ( client *Client ) CreateUser( display_name string , role string ) ( user UserResponse , err error ) {
+func ( client *Client ) CreateUser( display_name string , role string , link models.LoginLinkRequest ) ( user UserResponse , err error ) {
 	err = client.do( http.MethodPost , "/v1/users" ,
-		CreateUserRequest{ DisplayName: display_name , Role: role } , &user )
+		CreateUserRequest{ DisplayName: display_name , Role: role , LoginLinkRequest: link } , &user )
 	return
 }
 
-func ( client *Client ) ReissueLogin( user_id uint64 ) ( user UserResponse , err error ) {
-	err = client.do( http.MethodPost , fmt.Sprintf( "/v1/users/%d/login-token" , user_id ) , nil , &user )
+func ( client *Client ) ReissueLogin( user_id uint64 , link models.LoginLinkRequest ) ( user UserResponse , err error ) {
+	err = client.do( http.MethodPost , fmt.Sprintf( "/v1/users/%d/login-token" , user_id ) , link , &user )
 	return
 }
 
@@ -162,6 +208,11 @@ func ( client *Client ) SetDisabled( user_id uint64 , disabled bool ) ( user Use
 
 func ( client *Client ) RevokeAccess( user_id uint64 ) ( revoked models.Revoked , err error ) {
 	err = client.do( http.MethodPost , fmt.Sprintf( "/v1/users/%d/revoke-access" , user_id ) , nil , &revoked )
+	return
+}
+
+func ( client *Client ) ResetTwoFactor( user_id uint64 ) ( err error ) {
+	err = client.do( http.MethodPost , fmt.Sprintf( "/v1/users/%d/reset-two-factor" , user_id ) , nil , nil )
 	return
 }
 
@@ -192,5 +243,29 @@ func ( client *Client ) PortalConnect( name string , days int ) ( key APIKeyResp
 
 func ( client *Client ) RevokeAPIKey( key_id string ) ( key APIKeyResponse , err error ) {
 	err = client.do( http.MethodPost , fmt.Sprintf( "/v1/api-keys/%s/revoke" , key_id ) , nil , &key )
+	return
+}
+
+// CreateInviteLink makes an invite link as the admin user_id. The response
+// carries the credential, the only time it exists.
+func ( client *Client ) CreateInviteLink( user_id uint64 , label string , max_uses int , days int ) ( link InviteLinkResponse , err error ) {
+	err = client.do( http.MethodPost , "/v1/invite-links" ,
+		CreateInviteLinkRequest{ UserID: user_id , Label: label , MaxUses: max_uses , Days: days } , &link )
+	return
+}
+
+// DeleteAPIKey returns the key as it was just before it was removed.
+func ( client *Client ) DeleteAPIKey( key_id string ) ( key APIKeyResponse , err error ) {
+	err = client.do( http.MethodPost , fmt.Sprintf( "/v1/api-keys/%s/delete" , key_id ) , nil , &key )
+	return
+}
+
+func ( client *Client ) DeleteUser( user_id uint64 ) ( removed models.Revoked , err error ) {
+	err = client.do( http.MethodPost , fmt.Sprintf( "/v1/users/%d/delete" , user_id ) , nil , &removed )
+	return
+}
+
+func ( client *Client ) TransferOwner( user_id uint64 ) ( user UserResponse , err error ) {
+	err = client.do( http.MethodPost , "/v1/owner" , TransferOwnerRequest{ UserID: user_id } , &user )
 	return
 }

@@ -17,10 +17,6 @@ type avatarRequest struct {
 	CSRFToken string `json:"csrf_token,omitempty"`
 }
 
-type pinRequest struct {
-	Pin       string `json:"pin,omitempty"`
-	CSRFToken string `json:"csrf_token,omitempty"`
-}
 
 // GetProfileOptions lists the icons and colors a player may pick from. The
 // server is the authority on the list because it validates the choice.
@@ -33,9 +29,9 @@ func ( handlers *Handlers ) GetProfileOptions( c fiber.Ctx , in *apidoc.None ) (
 }
 
 // refreshTables shows a renamed or re-iconed player at their tables at once.
-func ( handlers *Handlers ) refreshTables( user_id uint64 ) {
-	if user , get_err := models.GetUser( handlers.Store , user_id ); get_err == nil {
-		handlers.Hub.RefreshUser( user )
+func ( handlers *Handlers ) refreshTables( c fiber.Ctx , user_id uint64 ) {
+	if user , get_err := models.GetUser( handlers.store( c ) , user_id ); get_err == nil {
+		handlers.hub( c ).RefreshUser( user )
 	}
 }
 
@@ -44,11 +40,11 @@ func ( handlers *Handlers ) refreshTables( user_id uint64 ) {
 func ( handlers *Handlers ) SetAvatar( c fiber.Ctx , in *setAvatarIn ) ( err error ) {
 	body := in.avatarRequest
 	user := security.UserFrom( c )
-	if models.SetUserAvatar( handlers.Store , user.ID , body.Icon , body.Color ) != nil {
+	if models.SetUserAvatar( handlers.store( c ) , user.ID , body.Icon , body.Color ) != nil {
 		err = badRequest( c , "bad_avatar" )
 		return
 	}
-	handlers.refreshTables( user.ID )
+	handlers.refreshTables( c , user.ID )
 	err = c.JSON( fiber.Map{ "ok": true , "icon": body.Icon , "color": body.Color } )
 	return
 }
@@ -76,8 +72,8 @@ func ( handlers *Handlers ) SetBotLevel( c fiber.Ctx , in *setBotLevelIn ) ( err
 		return
 	}
 	user := security.UserFrom( c )
-	if models.SetUserBotLevel( handlers.Store , user.ID , body.Level ) != nil {
-		err = serverError( c )
+	if models.SetUserBotLevel( handlers.store( c ) , user.ID , body.Level ) != nil {
+		err = serverError( c , nil )
 		return
 	}
 	err = c.JSON( fiber.Map{ "ok": true , "bot_level": body.Level } )
@@ -96,11 +92,11 @@ func ( handlers *Handlers ) SetAutoPlayLevel( c fiber.Ctx , in *setAutoPlayLevel
 		return
 	}
 	user := security.UserFrom( c )
-	if models.SetUserAutoPlayLevel( handlers.Store , user.ID , body.Level ) != nil {
-		err = serverError( c )
+	if models.SetUserAutoPlayLevel( handlers.store( c ) , user.ID , body.Level ) != nil {
+		err = serverError( c , nil )
 		return
 	}
-	handlers.refreshTables( user.ID )
+	handlers.refreshTables( c , user.ID )
 	err = c.JSON( fiber.Map{ "ok": true , "auto_play_level": body.Level } )
 	return
 }
@@ -116,8 +112,8 @@ func ( handlers *Handlers ) SetHintLevel( c fiber.Ctx , in *setHintLevelIn ) ( e
 		return
 	}
 	user := security.UserFrom( c )
-	if models.SetUserHintLevel( handlers.Store , user.ID , body.Level ) != nil {
-		err = serverError( c )
+	if models.SetUserHintLevel( handlers.store( c ) , user.ID , body.Level ) != nil {
+		err = serverError( c , nil )
 		return
 	}
 	err = c.JSON( fiber.Map{ "ok": true , "hint_level": body.Level } )
@@ -138,31 +134,12 @@ type partnerBotOutbidsRequest struct {
 func ( handlers *Handlers ) SetPartnerBotOutbids( c fiber.Ctx , in *setPartnerBotOutbidsIn ) ( err error ) {
 	body := in.partnerBotOutbidsRequest
 	user := security.UserFrom( c )
-	if models.SetUserPartnerBotOutbids( handlers.Store , user.ID , body.On ) != nil {
-		err = serverError( c )
+	if models.SetUserPartnerBotOutbids( handlers.store( c ) , user.ID , body.On ) != nil {
+		err = serverError( c , nil )
 		return
 	}
-	handlers.refreshTables( user.ID )
+	handlers.refreshTables( c , user.ID )
 	err = c.JSON( fiber.Map{ "ok": true , "partner_bot_outbids": body.On } )
 	return
 }
 
-// SetPin sets, or with an empty pin removes, the PIN asked for when someone
-// picks this account from a sign-up link's "did you mean...?".
-//
-// @route("POST /api/account/pin", summary="Set pin", tag="Account",
-// )
-func ( handlers *Handlers ) SetPin( c fiber.Ctx , in *setPinIn ) ( err error ) {
-	body := in.pinRequest
-	if handlers.Config.SigninPinEnabled == false {
-		err = apidoc.Refuse( c , fiber.StatusNotFound , "not_found" , "" )
-		return
-	}
-	user := security.UserFrom( c )
-	if pin_err := models.SetUserPin( handlers.Store , user.ID , body.Pin ); pin_err != nil {
-		err = badRequest( c , "bad_pin" )
-		return
-	}
-	err = c.JSON( fiber.Map{ "ok": true , "has_pin": body.Pin != "" } )
-	return
-}

@@ -349,7 +349,7 @@ const Chat = {
   // guest's have no account behind them, so they stay as written -- except
   // to the owner, who may edit or delete anyone's line.
   editable( line ) {
-    if ( Table.me && Table.me.owner ) return true;
+    if ( Table.me && Table.me.game_admin ) return true;
     return Boolean( line.user_id && Table.me && line.user_id === Table.me.id );
   },
 

@@ -1,6 +1,7 @@
 package tables
 
 import (
+	config "rook/server/config"
 	errors "errors"
 	testing "testing"
 )
@@ -61,7 +62,7 @@ func TestDirectMessagesReachOnlyThePairAndSurviveARestart( t *testing.T ) {
 	}
 
 	hub.Close()
-	reloaded , err := New( store , cfg )
+	reloaded , err := New( store , config.NewHolder( cfg ) )
 	if err != nil { t.Fatal( err ) }
 	t.Cleanup( reloaded.Close )
 	after := reloaded.GlobalFor( ben.ID ).DMs

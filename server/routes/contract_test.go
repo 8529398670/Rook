@@ -7,34 +7,35 @@ import (
 
 	fiber "github.com/gofiber/fiber/v3"
 
-	db "rook/server/db"
 	models "rook/server/models"
 )
 
-// The portal contract (the go-webserver skill's SKILL.md, v3) as Rook speaks
-// it: the viewer role, account expiry, key minting, and v3's service
-// accounts, key grants, error codes and key rotation. Rook's owner is its
-// superadmin, the oldest admin, so each test makes that account first.
+// Portal contract v2 (ProjectPortal's CROSS_PROJECT.md): what an outside admin
+// hub relies on, field for field.
 
-// ownerKey makes the superadmin and an admin key of theirs, and records them
-// as the superadmin the way the first owner-only request would.
-func ownerKey( t *testing.T , store *db.Store ) ( owner *models.User , credential string , key *models.APIKey ) {
-	t.Helper()
-	owner , credential , key = keyFor( t , store , "Owner" , models.RoleAdmin , false )
-	if models.IsSuperAdmin( store , owner.ID ) == false { t.Fatal( "the first admin is not the superadmin" ) }
-	return
-}
-
-func TestMeSpeaksContractThree( t *testing.T ) {
-	app , store , _ := keyTestApp( t )
-	_ , credential , _ := ownerKey( t , store )
-	status , reply := callWithKey( t , app , credential , http.MethodGet , "/api/me" , nil )
-	if status != http.StatusOK { t.Fatalf( "me: %d %v" , status , reply ) }
-	if reply[ "contract" ] != float64( 3 ) { t.Fatalf( "contract = %v, want 3" , reply[ "contract" ] ) }
-	have := map[string]bool{}
-	for _ , each := range reply[ "capabilities" ].( []any ) { have[ each.( string ) ] = true }
-	for _ , want := range []string{ "viewer_role" , "account_expiry" , "key_minting" , "key_sign_in" , "service_accounts" , "key_grants" , "error_codes" , "key_rotation" , "invite_links" } {
-		if have[ want ] == false { t.Errorf( "capabilities %v lack %s" , reply[ "capabilities" ] , want ) }
+func TestMeSaysTheContract( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	owner := fixture.signIn( t , fixture.owner.ID )
+	status , me := owner.do( t , http.MethodGet , "/api/me" , nil )
+	if status != fiber.StatusOK || me[ "contract" ] != float64( 4 ) { t.Fatalf( "%d %v" , status , me ) }
+	// Contract v4: where the credential belongs, and the instance's name for
+	// the owner alone.
+	instance , _ := me[ "instance" ].( map[ string ]any )
+	if me[ "scope" ] != fixture.store.Scope() || instance[ "id" ] != fixture.store.Scope() || instance[ "name" ] == nil { t.Fatalf( "%v" , me ) }
+	_ , alice := fixture.signIn( t , fixture.alice.ID ).do( t , http.MethodGet , "/api/me" , nil )
+	if named , _ := alice[ "instance" ].( map[ string ]any ); named[ "name" ] != nil { t.Fatalf( "a user sees the owner's name for the instance: %v" , alice ) }
+	listed := map[ string ]bool{}
+	for _ , name := range me[ "capabilities" ].( []any ) { listed[ name.( string ) ] = true }
+	wanted := []string{ "viewer_role" , "account_expiry" , "instances" }
+	wanted = append( wanted , "key_minting" , "key_sign_in" , "instance_admin_sign_in" )
+	wanted = append( wanted , "invite_links" )
+	for _ , name := range wanted {
+		if listed[ name ] == false { t.Fatalf( "%s missing from %v" , name , me[ "capabilities" ] ) }
+	}
+	fixture.cfg.InviteLinksEnabled = false
+	_ , me = owner.do( t , http.MethodGet , "/api/me" , nil )
+	for _ , name := range me[ "capabilities" ].( []any ) {
+		if name == "invite_links" { t.Fatalf( "listed while off: %v" , me[ "capabilities" ] ) }
 	}
 }
 
@@ -45,7 +46,7 @@ func TestMeSaysWhatThisCallerMayDo( t *testing.T ) {
 	fixture := newAuthFixture( t )
 	owner := fixture.signIn( t , fixture.owner.ID )
 	status , me := owner.do( t , http.MethodGet , "/api/me" , nil )
-	if status != fiber.StatusOK || me[ "owner" ] != true || me[ "kind" ] != "person" { t.Fatalf( "%d %v" , status , me ) }
+	if status != fiber.StatusOK || me[ "owner" ] != true || me[ "kind" ] != models.KindOwner { t.Fatalf( "%d %v" , status , me ) }
 	if _ , has := me[ "key" ]; has { t.Fatalf( "a session has no key: %v" , me ) }
 	alice := fixture.signIn( t , fixture.alice.ID )
 	if _ , me = alice.do( t , http.MethodGet , "/api/me" , nil ); me[ "owner" ] != false || me[ "kind" ] != "person" { t.Fatalf( "%v" , me ) }
@@ -53,7 +54,7 @@ func TestMeSaysWhatThisCallerMayDo( t *testing.T ) {
 	credential , key , err := models.IssueAPIKey( fixture.store , fixture.owner.ID , "portal" , models.RoleAdmin , 12 * 24 * time.Hour )
 	if err != nil { t.Fatal( err ) }
 	status , me = fixture.withKey( t , credential , http.MethodGet , "/api/me" , nil )
-	if status != fiber.StatusOK || me[ "owner" ] != true || me[ "kind" ] != "person" { t.Fatalf( "%d %v" , status , me ) }
+	if status != fiber.StatusOK || me[ "owner" ] != true || me[ "kind" ] != models.KindOwner { t.Fatalf( "%d %v" , status , me ) }
 	grants , _ := me[ "key" ].( map[ string ]any )
 	if grants == nil || grants[ "id" ] != key.ID || grants[ "name" ] != "portal" || grants[ "role" ] != "admin" ||
 		grants[ "may_mint_keys" ] != false || grants[ "may_sign_in" ] != false || grants[ "expires_at" ] != key.ExpiresAt.UTC().Format( time.RFC3339Nano ) {
@@ -86,92 +87,150 @@ func TestMeSaysWhichTemplateItCameFrom( t *testing.T ) {
 }
 
 func TestAViewerReadsButChangesNothing( t *testing.T ) {
-	app , store , _ := keyTestApp( t )
-	ownerKey( t , store )
-	_ , viewer , _ := keyFor( t , store , "Vera" , models.RoleViewer , false )
+	fixture := newAuthFixture( t )
+	owner := fixture.signIn( t , fixture.owner.ID )
+	status , reply := send( t , owner , "/api/admin/users/" + idText( fixture.alice.ID ) + "/role" , fiber.Map{ "role": "viewer" } )
+	if status != fiber.StatusOK || reply[ "role" ] != "viewer" { t.Fatalf( "%d %v" , status , reply ) }
 
-	status , reply := callWithKey( t , app , viewer , http.MethodGet , "/api/me" , nil )
-	if status != http.StatusOK || reply[ "role" ] != models.RoleViewer {
-		t.Fatalf( "a viewer reads /api/me: %d %v" , status , reply )
-	}
-	status , reply = callWithKey( t , app , viewer , http.MethodPost , "/api/account/avatar" , map[string]any{ "icon": "spade" } )
-	if status != http.StatusForbidden || reply[ "error" ] != "view_only" {
-		t.Fatalf( "a viewer changing its avatar: %d %v, want 403 view_only" , status , reply )
-	}
+	alice := fixture.signIn( t , fixture.alice.ID )
+	status , me := alice.do( t , http.MethodGet , "/api/me" , nil )
+	if status != fiber.StatusOK || me[ "role" ] != "viewer" { t.Fatalf( "%d %v" , status , me ) }
+	status , reply = send( t , alice , "/api/account/rename" , fiber.Map{ "display_name": "Mallory" } )
+	if status != fiber.StatusForbidden || reply[ "error" ] != "view_only" { t.Fatalf( "rename: %d %v" , status , reply ) }
+	if user , _ := models.GetUser( fixture.store , fixture.alice.ID ); user.DisplayName != "Alice" { t.Fatalf( "renamed to %q" , user.DisplayName ) }
+	// What a viewer may still send.
+	status , reply = send( t , alice , "/api/account/login-link/cancel" , fiber.Map{} )
+	if status != fiber.StatusOK { t.Fatalf( "cancel: %d %v" , status , reply ) }
+	status , reply = send( t , alice , "/api/account/sessions/revoke-others" , fiber.Map{} )
+	if status != fiber.StatusOK { t.Fatalf( "revoke others: %d %v" , status , reply ) }
+	status , reply = send( t , alice , "/api/bulk/account/sessions/revoke" , fiber.Map{ "items": []fiber.Map{ { "session_id": "none" } } } )
+	if status == fiber.StatusForbidden { t.Fatalf( "bulk revoke of its own sessions: %d %v" , status , reply ) }
+	status , reply = send( t , alice , "/api/logout" , fiber.Map{} )
+	if status != fiber.StatusOK { t.Fatalf( "logout: %d %v" , status , reply ) }
+
+	// A key for a viewer is a viewer key, and a viewer key on an admin
+	// account reads only.
+	key , _ , err := models.IssueAPIKey( fixture.store , fixture.owner.ID , "reader" , models.RoleViewer , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	status , me = fixture.withKey( t , key , http.MethodGet , "/api/me" , nil )
+	if status != fiber.StatusOK || me[ "role" ] != "viewer" || me[ "account_role" ] != "admin" { t.Fatalf( "%d %v" , status , me ) }
+	status , reply = fixture.withKey( t , key , http.MethodPost , "/api/admin/users" , fiber.Map{ "display_name": "Eve" , "role": "user" } )
+	if status != fiber.StatusForbidden || reply[ "error" ] != "view_only" { t.Fatalf( "%d %v" , status , reply ) }
 }
 
 func TestAnAccountExpires( t *testing.T ) {
-	app , store , _ := keyTestApp( t )
-	owner , admin , _ := ownerKey( t , store )
-	player , player_key , _ := keyFor( t , store , "Pat" , models.RoleUser , false )
-	path := "/api/admin/users/" + jsonNumber( float64( player.ID ) ) + "/expiry"
-
-	past := time.Now().Add( -time.Hour ).UTC().Format( time.RFC3339 )
-	if status , reply := callWithKey( t , app , admin , http.MethodPost , path , map[string]any{ "expires_at": past } ); status != http.StatusBadRequest {
-		t.Fatalf( "an expiry in the past: %d %v, want 400" , status , reply )
-	}
-	soon := time.Now().Add( time.Hour ).UTC().Format( time.RFC3339 )
-	status , reply := callWithKey( t , app , admin , http.MethodPost , path , map[string]any{ "expires_at": soon } )
-	if status != http.StatusOK || reply[ "expires_at" ] == nil { t.Fatalf( "set expiry: %d %v" , status , reply ) }
-
-	owner_path := "/api/admin/users/" + jsonNumber( float64( owner.ID ) ) + "/expiry"
-	if status , reply := callWithKey( t , app , admin , http.MethodPost , owner_path , map[string]any{ "expires_at": soon } ); status != http.StatusForbidden {
-		t.Fatalf( "expiring the owner: %d %v, want 403" , status , reply )
+	fixture := newAuthFixture( t )
+	owner := fixture.signIn( t , fixture.owner.ID )
+	later := time.Now().UTC().Add( 48 * time.Hour ).Truncate( time.Second )
+	status , reply := send( t , owner , "/api/admin/users" , fiber.Map{ "display_name": "Guest" , "role": "user" , "account_expires_at": later.Format( time.RFC3339 ) } )
+	if status != fiber.StatusCreated { t.Fatalf( "%d %v" , status , reply ) }
+	guest_id := uint64( reply[ "user_id" ].( float64 ) )
+	if guest , _ := models.GetUser( fixture.store , guest_id ); guest.ExpiresAt == nil || guest.ExpiresAt.Equal( later ) == false {
+		t.Fatalf( "%v" , guest.ExpiresAt )
 	}
 
-	// Once it passes, the account counts as disabled at once.
-	stored , _ := models.GetUser( store , player.ID )
-	gone := time.Now().Add( -time.Minute ).UTC()
-	stored.ExpiresAt = &gone
-	if err := models.SaveUser( store , stored ); err != nil { t.Fatal( err ) }
-	if status , _ := callWithKey( t , app , player_key , http.MethodGet , "/api/me" , nil ); status != http.StatusUnauthorized {
-		t.Fatalf( "an expired account's key: %d, want 401" , status )
+	// Alice works until her expiry passes, and not a moment after.
+	alice := fixture.signIn( t , fixture.alice.ID )
+	if status , _ := alice.do( t , http.MethodGet , "/api/me" , nil ); status != fiber.StatusOK { t.Fatalf( "%d" , status ) }
+	soon := time.Now().UTC().Add( time.Hour ).Format( time.RFC3339 )
+	status , reply = send( t , owner , "/api/admin/users/" + idText( fixture.alice.ID ) + "/expiry" , fiber.Map{ "expires_at": soon } )
+	if status != fiber.StatusOK || reply[ "ok" ] != true || reply[ "expires_at" ] == nil { t.Fatalf( "%d %v" , status , reply ) }
+	past := time.Now().UTC().Add( -time.Minute ).Format( time.RFC3339 )
+	if status , reply = send( t , owner , "/api/admin/users/" + idText( fixture.alice.ID ) + "/expiry" , fiber.Map{ "expires_at": past } ); status != fiber.StatusBadRequest { t.Fatalf( "past: %d %v" , status , reply ) }
+	// Let the hour pass.
+	if err := models.SaveUser( fixture.store , func() *models.User { user , _ := models.GetUser( fixture.store , fixture.alice.ID ); at := time.Now().UTC().Add( -time.Second ); user.ExpiresAt = &at; return user }() ); err != nil { t.Fatal( err ) }
+	if status , _ := alice.do( t , http.MethodGet , "/api/me" , nil ); status != fiber.StatusUnauthorized { t.Fatalf( "still signed in: %d" , status ) }
+	if status := signInWith( t , fixture , fixture.link( t , fixture.alice.ID ) ); status == fiber.StatusOK { t.Fatalf( "signed in when expired" ) }
+
+	status , page := owner.do( t , http.MethodGet , "/api/admin/users" , nil )
+	if status != fiber.StatusOK { t.Fatalf( "%d" , status ) }
+	for _ , item := range page[ "users" ].( []any ) {
+		row := item.( map[ string ]any )
+		if _ , has := row[ "expires_at" ]; has == false { t.Fatalf( "no expires_at: %v" , row ) }
+		if row[ "id" ] == float64( fixture.alice.ID ) && ( row[ "expired" ] != true || row[ "disabled" ] != true ) { t.Fatalf( "%v" , row ) }
+		if row[ "id" ] == float64( fixture.owner.ID ) && ( row[ "expired" ] != false || row[ "expires_at" ] != nil ) { t.Fatalf( "%v" , row ) }
 	}
-	_ , rows := callWithKey( t , app , admin , http.MethodGet , "/api/admin/users" , nil )
-	for _ , each := range rows[ "users" ].( []any ) {
-		row := each.( map[string]any )
-		if row[ "id" ] == float64( player.ID ) && row[ "expired" ] != true { t.Fatalf( "user row %v is not expired" , row ) }
-	}
+
+	// Housekeeping makes it stick: disabled, access revoked.
+	expired , err := models.ExpireAccounts( fixture.store )
+	if err != nil || expired != 1 { t.Fatalf( "%d %v" , expired , err ) }
+	if user , _ := models.GetUser( fixture.store , fixture.alice.ID ); user.DisabledAt == nil { t.Fatal( "not disabled" ) }
+	if expired , _ = models.ExpireAccounts( fixture.store ); expired != 0 { t.Fatalf( "twice: %d" , expired ) }
+
+	// Null is never; the owner never expires, and nobody sets their own.
+	status , reply = send( t , owner , "/api/admin/users/" + idText( guest_id ) + "/expiry" , fiber.Map{ "expires_at": nil } )
+	if status != fiber.StatusOK || reply[ "expires_at" ] != nil { t.Fatalf( "%d %v" , status , reply ) }
+	status , reply = send( t , owner , "/api/admin/users/" + idText( fixture.owner.ID ) + "/expiry" , fiber.Map{ "expires_at": soon } )
+	if status != fiber.StatusForbidden || reply[ "error" ] != "the owner's account cannot expire" { t.Fatalf( "owner: %d %v" , status , reply ) }
+}
+
+func TestAnInviteLinkCanMakeViewers( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	owner := fixture.signIn( t , fixture.owner.ID )
+	status , reply := send( t , owner , "/api/admin/invite-links" , fiber.Map{ "label": "Readers" , "max_uses": 5 , "days": 1 , "role": "viewer" } )
+	if status != fiber.StatusCreated || reply[ "role" ] != "viewer" { t.Fatalf( "%d %v" , status , reply ) }
+	status , reply = send( t , owner , "/api/admin/invite-links" , fiber.Map{ "label": "Admins" , "max_uses": 5 , "days": 1 , "role": "admin" } )
+	if status != fiber.StatusBadRequest { t.Fatalf( "admin invite: %d %v" , status , reply ) }
+
+	credential , _ , err := models.IssueInviteLinkRole( fixture.store , "Readers" , 5 , time.Hour , fixture.owner.ID , "" , models.RoleViewer )
+	if err != nil { t.Fatal( err ) }
+	_ , joined , err := models.JoinInviteLink( fixture.store , credential , "Reader" , time.Hour )
+	if err != nil || joined.Role != models.RoleViewer { t.Fatalf( "%v %v" , joined , err ) }
 }
 
 func TestAKeyMintsKeysWithLineage( t *testing.T ) {
-	app , store , _ := keyTestApp( t )
-	owner , admin , admin_key := ownerKey( t , store )
-	player , _ , _ := keyFor( t , store , "Pat" , models.RoleUser , false )
-	mint_path := "/api/admin/users/" + jsonNumber( float64( player.ID ) ) + "/keys"
-	request := map[string]any{ "name": "portal" , "role": "admin" , "expires_in_days": 30 }
+	fixture := newAuthFixture( t )
+	owner := fixture.signIn( t , fixture.owner.ID )
+	portal , portal_key , err := models.IssueAPIKey( fixture.store , fixture.owner.ID , "portal" , models.RoleAdmin , 0 )
+	if err != nil { t.Fatal( err ) }
+	mint := "/api/admin/users/" + idText( fixture.alice.ID ) + "/keys"
+	body := fiber.Map{ "name": "for alice" , "role": "admin" , "expires_in_days": 30 }
 
-	if status , reply := callWithKey( t , app , admin , http.MethodPost , mint_path , request ); status != http.StatusForbidden || reply[ "error" ] != "key_minting_off" {
-		t.Fatalf( "minting without the switch: %d %v, want 403 key_minting_off" , status , reply )
-	}
-	if _ , err := models.SetAPIKeyMinting( store , admin_key.ID , owner.ID , true ); err != nil { t.Fatal( err ) }
+	// Off until the owner switches it on, from a session.
+	status , reply := fixture.withKey( t , portal , http.MethodPost , mint , body )
+	if status != fiber.StatusForbidden || reply[ "error" ] != "key_minting_off" { t.Fatalf( "%d %v" , status , reply ) }
+	status , reply = fixture.withKey( t , portal , http.MethodPost , "/api/keys/" + portal_key.ID + "/mint-keys" , fiber.Map{ "may_mint_keys": true } )
+	if status != fiber.StatusForbidden { t.Fatalf( "a key switched itself on: %d %v" , status , reply ) }
+	status , reply = send( t , owner , "/api/keys/" + portal_key.ID + "/mint-keys" , fiber.Map{ "may_mint_keys": true } )
+	if status != fiber.StatusOK || reply[ "may_mint_keys" ] != true { t.Fatalf( "%d %v" , status , reply ) }
+	if status , me := fixture.withKey( t , portal , http.MethodGet , "/api/me" , nil ); status != fiber.StatusOK || me[ "may_mint_keys" ] != true { t.Fatalf( "%d %v" , status , me ) }
 
-	status , reply := callWithKey( t , app , admin , http.MethodPost , mint_path , request )
-	if status != http.StatusCreated { t.Fatalf( "mint: %d %v" , status , reply ) }
-	if reply[ "role" ] != models.RoleUser { t.Fatalf( "role %v, want it capped at user" , reply[ "role" ] ) }
-	if reply[ "minted_by_key" ] != admin_key.ID { t.Fatalf( "minted_by_key %v, want %s" , reply[ "minted_by_key" ] , admin_key.ID ) }
-	minted , _ := reply[ "credential" ].( string )
-	if status , _ := callWithKey( t , app , minted , http.MethodGet , "/api/me" , nil ); status != http.StatusOK {
-		t.Fatalf( "the minted key: %d" , status )
-	}
-	minted_id , _ := reply[ "id" ].( string )
-	if _ , err := models.SetAPIKeySignIn( store , minted_id , player.ID , true ); err == nil {
-		t.Fatal( "a minted key got Sign-in links" )
-	}
+	// Capped at the account's role, recorded, and never a key that mints or signs in.
+	status , reply = fixture.withKey( t , portal , http.MethodPost , mint , body )
+	if status != fiber.StatusCreated || reply[ "role" ] != "user" || reply[ "minted_by_key" ] != portal_key.ID || reply[ "credential" ] == nil { t.Fatalf( "%d %v" , status , reply ) }
+	child_id := reply[ "id" ].( string )
+	child := reply[ "credential" ].( string )
+	if status , me := fixture.withKey( t , child , http.MethodGet , "/api/me" , nil ); status != fiber.StatusOK || me[ "id" ] != float64( fixture.alice.ID ) { t.Fatalf( "%d %v" , status , me ) }
+	alice := fixture.signIn( t , fixture.alice.ID )
+	if status , reply = send( t , alice , "/api/keys/" + child_id + "/sign-in" , fiber.Map{ "may_sign_in": true } ); status != fiber.StatusBadRequest { t.Fatalf( "sign-in on a minted key: %d %v" , status , reply ) }
 
-	_ , listed := callWithKey( t , app , admin , http.MethodGet , mint_path , nil )
-	if keys , _ := listed[ "keys" ].( []any ); len( keys ) != 2 { t.Fatalf( "listed %v, want both of Pat's keys" , listed ) }
+	// Expiry is required; the owner is out of reach.
+	if status , reply = fixture.withKey( t , portal , http.MethodPost , mint , fiber.Map{ "name": "x" , "role": "user" , "expires_in_days": 0 } ); status != fiber.StatusBadRequest { t.Fatalf( "no expiry: %d %v" , status , reply ) }
+	status , reply = fixture.withKey( t , portal , http.MethodPost , "/api/admin/users/" + idText( fixture.owner.ID ) + "/keys" , body )
+	if status != fiber.StatusForbidden { t.Fatalf( "for the owner: %d %v" , status , reply ) }
+	status , reply = fixture.withKey( t , portal , http.MethodPost , "/api/admin/keys/" + portal_key.ID + "/revoke" , fiber.Map{} )
+	if status != fiber.StatusForbidden { t.Fatalf( "revoked the owner's key: %d %v" , status , reply ) }
 
-	owner_path := "/api/admin/users/" + jsonNumber( float64( owner.ID ) ) + "/keys"
-	if status , reply := callWithKey( t , app , admin , http.MethodPost , owner_path , request ); status != http.StatusForbidden {
-		t.Fatalf( "minting for the owner: %d %v, want 403" , status , reply )
-	}
+	// The list says where each key came from.
+	status , page := fixture.withKey( t , portal , http.MethodGet , mint , nil )
+	if status != fiber.StatusOK { t.Fatalf( "%d %v" , status , page ) }
+	rows := page[ "keys" ].( []any )
+	if len( rows ) != 1 || rows[ 0 ].( map[ string ]any )[ "minted_by_key" ] != portal_key.ID { t.Fatalf( "%v" , rows ) }
 
-	// Revoking the key that made it revokes the minted one too.
-	if err := models.RevokeAPIKey( store , admin_key.ID ); err != nil { t.Fatal( err ) }
-	if status , _ := callWithKey( t , app , minted , http.MethodGet , "/api/me" , nil ); status != http.StatusUnauthorized {
-		t.Fatalf( "the minted key after its maker was revoked: %d, want 401" , status )
-	}
+	// The minting key revokes what it made.
+	status , reply = fixture.withKey( t , portal , http.MethodPost , "/api/admin/keys/" + child_id + "/revoke" , fiber.Map{} )
+	if status != fiber.StatusOK || reply[ "ok" ] != true { t.Fatalf( "%d %v" , status , reply ) }
+	if status , _ := fixture.withKey( t , child , http.MethodGet , "/api/me" , nil ); status != fiber.StatusUnauthorized { t.Fatalf( "revoked key works: %d" , status ) }
+
+	// Revoking the minting key revokes the whole chain below it.
+	status , reply = fixture.withKey( t , portal , http.MethodPost , mint , body )
+	if status != fiber.StatusCreated { t.Fatalf( "%d %v" , status , reply ) }
+	second := reply[ "credential" ].( string )
+	_ , grandchild , err := models.MintAPIKey( fixture.store , fixture.alice.ID , reply[ "id" ].( string ) , fixture.alice.ID , "below" , models.RoleUser , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	if status , reply = send( t , owner , "/api/keys/" + portal_key.ID + "/revoke" , fiber.Map{} ); status != fiber.StatusOK { t.Fatalf( "%d %v" , status , reply ) }
+	if status , _ := fixture.withKey( t , second , http.MethodGet , "/api/me" , nil ); status != fiber.StatusUnauthorized { t.Fatalf( "child outlived its maker: %d" , status ) }
+	if found , _ := models.GetAPIKey( fixture.store , grandchild.ID ); found.Live() { t.Fatal( "grandchild outlived the chain" ) }
 }
 
 // The portal works through an admin account of its own, never the owner's
@@ -230,10 +289,14 @@ func TestASecondAdminRunsAccountsByTheLadder( t *testing.T ) {
 }
 
 func TestOnlyTheOwnerLetsAKeyMint( t *testing.T ) {
-	_ , store , _ := keyTestApp( t )
-	ownerKey( t , store )
-	other , _ , other_key := keyFor( t , store , "Ada" , models.RoleAdmin , false )
-	if _ , err := models.SetAPIKeyMinting( store , other_key.ID , other.ID , true ); err == nil {
-		t.Fatal( "an admin who is not the owner let a key mint" )
-	}
+	fixture := newAuthFixture( t )
+	second , _ := models.CreateUser( fixture.store , "Second admin" , models.RoleAdmin )
+	_ , key , err := models.IssueAPIKey( fixture.store , second.ID , "theirs" , models.RoleAdmin , 0 )
+	if err != nil { t.Fatal( err ) }
+	admin := fixture.signIn( t , second.ID )
+	if status , reply := send( t , admin , "/api/keys/" + key.ID + "/mint-keys" , fiber.Map{ "may_mint_keys": true } ); status != fiber.StatusForbidden { t.Fatalf( "%d %v" , status , reply ) }
+	_ , user_key , err := models.IssueAPIKey( fixture.store , fixture.owner.ID , "plain" , models.RoleUser , 0 )
+	if err != nil { t.Fatal( err ) }
+	owner := fixture.signIn( t , fixture.owner.ID )
+	if status , reply := send( t , owner , "/api/keys/" + user_key.ID + "/mint-keys" , fiber.Map{ "may_mint_keys": true } ); status != fiber.StatusBadRequest { t.Fatalf( "user-role key: %d %v" , status , reply ) }
 }

@@ -5,25 +5,43 @@
 // the database open at a time. Rather than working around that, this package
 // leans on it: the server process owns the database, and anything else that
 // needs to act on it -- the manage CLI, a cron job, a sidecar -- asks the
-// server to do so over a unix socket in the app directory.
+// server to do so over a unix socket.
 //
 // That is the cheapest answer available in security terms. There is no second
 // process holding the secret key, no second copy of the model layer's rules
 // to keep in step, and no new network surface: the socket is a file, and it
-// is reachable only by something that can already read the app directory.
+// is reachable only by something that can already read the key.
 //
 // # Why there is no token on this socket
 //
 // There is deliberately no password, token, or handshake here. The socket
-// lives in AppDir, which is mode 0700, next to secret.key and app.db. Any
-// process that can open the socket can already read the key and the database
+// lives in AppDir, which is mode 0700, next to app.db, and only the user that
+// owns config.yaml (mode 0600, holding the key) can reach it. Any process
+// that can open the socket can already read the key and the database
 // directly, so a credential would guard nothing while adding one more secret
 // to store and rotate. The filesystem permission is the authentication.
 //
 // This is also why the socket must never be moved somewhere world-readable,
 // and why the server refuses to bind it over a TCP address: the whole
-// argument depends on the socket being as hard to reach as the database file
-// sitting beside it.
+// argument depends on the socket being as hard to reach as the database file.
+//
+// # In the container
+//
+// The container's data directory is usually shared from the host, and such a
+// mount may be unable to hold a socket at all (colima's refuses the bind). So
+// the image pins the socket to /tmp/control on the container's tmpfs instead
+// (server/config/layout_container.go). The argument above still holds, for
+// these reasons:
+//
+// /tmp itself is open to every user, so the socket never sits there directly.
+// Listen makes /tmp/control mode 0700 and refuses to use it unless it is a
+// real directory that this user owns and nobody else can enter. Anything
+// another user planted first stops the server rather than being trusted.
+//
+// That leaves the container's own user and root, who can both read the key
+// and the database already. Nothing outside the container can reach the
+// socket short of `docker exec`, because a tmpfs is private to its container:
+// that is tighter than a socket in a folder the host shares.
 package control
 
 import (
@@ -31,6 +49,7 @@ import (
 	json "encoding/json"
 	errors "errors"
 	fmt "fmt"
+	fs "io/fs"
 	log "log"
 	net "net"
 	http "net/http"
@@ -40,14 +59,20 @@ import (
 	strconv "strconv"
 	time "time"
 
+	backup "rook/server/backup"
 	config "rook/server/config"
 	db "rook/server/db"
+	instances "rook/server/instances"
 	models "rook/server/models"
 )
 
 // maxRequestBytes caps a control request body. Nothing this API accepts is
 // large, and a local caller is trusted, but a bounded reader costs nothing and
 // keeps a malformed client from being able to exhaust memory.
+// ScopeHeader names the database a request acts on: an instance id, or "c"
+// for control.db.
+const ScopeHeader = "X-Instance"
+
 const maxRequestBytes = 64 * 1024
 
 // maxSocketPathLength is the kernel's limit on a unix socket path: the
@@ -62,8 +87,8 @@ const maxSocketPathLength = 103
 // Server is the control listener. It is created after the database is open,
 // so its existence is itself the signal that a live server holds the lock.
 type Server struct {
-	store    *db.Store
-	cfg      *config.Config
+	instances *instances.Manager
+	settings  *config.Holder
 	http     *http.Server
 	listener net.Listener
 	path     string
@@ -74,7 +99,11 @@ type Server struct {
 // A socket file left behind by a crashed process is removed first. That is
 // safe precisely because bolt already granted us the database lock: if this
 // process holds the lock, no live server is using that stale socket.
-func Listen( store *db.Store , cfg *config.Config ) ( server *Server , err error ) {
+// The socket itself is set up from the configuration the server started
+// with; what a request may do (API keys on or off, link lifetimes) is read
+// from the running one, so it follows edits to config.yaml.
+func Listen( manager *instances.Manager , settings *config.Holder ) ( server *Server , err error ) {
+	cfg := settings.Boot()
 	if cfg.ControlSocketEnabled == false {
 		return
 	}
@@ -87,12 +116,12 @@ func Listen( store *db.Store , cfg *config.Config ) ( server *Server , err error
 		return
 	}
 
-	// The socket's folder may not exist yet. In the container it is
-	// /tmp/control on a tmpfs that starts empty on every run; on the host it
-	// is the app directory, which already exists and is left as it is.
-	if mkdir_err := os.MkdirAll( filepath.Dir( cfg.ControlSocketPath ) , 0o700 ); mkdir_err != nil {
-		err = fmt.Errorf( "could not create the control socket's folder %s: %w" , filepath.Dir( cfg.ControlSocketPath ) , mkdir_err )
-		return
+	// The app directory has its own permissions, set when it was made. Any
+	// other home for the socket has to earn them here.
+	if socket_dir := filepath.Dir( cfg.ControlSocketPath ); socket_dir != cfg.AppDir {
+		if err = privateDir( socket_dir ); err != nil {
+			return
+		}
 	}
 
 	if _ , stat_err := os.Stat( cfg.ControlSocketPath ); stat_err == nil {
@@ -108,7 +137,7 @@ func Listen( store *db.Store , cfg *config.Config ) ( server *Server , err error
 		return
 	}
 
-	// Belt and braces on top of the 0700 app directory. On Windows this is a
+	// Belt and braces on top of the 0700 directory around it. On Windows this is a
 	// no-op and the directory ACL is what protects the socket -- see the
 	// package docs; the security argument is the same either way, but it is
 	// worth knowing which mechanism is doing the work.
@@ -122,10 +151,10 @@ func Listen( store *db.Store , cfg *config.Config ) ( server *Server , err error
 	}
 
 	server = &Server{
-		store:    store,
-		cfg:      cfg,
-		listener: listener,
-		path:     cfg.ControlSocketPath,
+		instances: manager,
+		settings:  settings,
+		listener:  listener,
+		path:      cfg.ControlSocketPath,
 	}
 	server.http = &http.Server{
 		Handler: server.routes(),
@@ -140,6 +169,33 @@ func Listen( store *db.Store , cfg *config.Config ) ( server *Server , err error
 			log.Printf( "[control] listener stopped: %v" , serve_err )
 		}
 	}()
+	return
+}
+
+// privateDir makes dir, or accepts it if it is already what making it would
+// have produced: a real directory, owned by this user, that nobody else can
+// enter. It is called for a directory inside /tmp, where anyone can get there
+// first, so the check is the point and an existing directory earns no trust.
+// Lstat rather than Stat, or a symlink would be judged by what it points at.
+func privateDir( dir string ) ( err error ) {
+	if mkdir_err := os.Mkdir( dir , 0o700 ); mkdir_err != nil && errors.Is( mkdir_err , fs.ErrExist ) == false {
+		err = fmt.Errorf(
+			"could not create control socket directory %s: %w\n"+
+				"docker/run.sh mounts a tmpfs at /tmp for this. Without one, set server.control_socket: false -- manage will then need the server stopped." ,
+			dir , mkdir_err )
+		return
+	}
+
+	info , err := os.Lstat( dir )
+	if err != nil {
+		err = fmt.Errorf( "could not check control socket directory %s: %w" , dir , err )
+		return
+	}
+	if info.IsDir() == false || config.OwnedByProcess( info ) == false || info.Mode().Perm()&0o077 != 0 {
+		err = fmt.Errorf(
+			"control socket directory %s is not private to this user (%s), so anyone who can reach it could run admin commands. Remove it and start again." ,
+			dir , info.Mode() )
+	}
 	return
 }
 
@@ -169,15 +225,23 @@ func ( server *Server ) Path() ( result string ) {
 func ( server *Server ) routes() ( handler http.Handler ) {
 	mux := http.NewServeMux()
 	mux.HandleFunc( "GET /v1/health" , server.handleHealth )
+	mux.HandleFunc( "GET /v1/instances" , server.handleListInstances )
 	mux.HandleFunc( "GET /v1/users" , server.handleListUsers )
 	mux.HandleFunc( "POST /v1/users" , server.handleCreateUser )
 	mux.HandleFunc( "POST /v1/users/{id}/login-token" , server.handleReissueLogin )
 	mux.HandleFunc( "POST /v1/users/{id}/disabled" , server.handleSetDisabled )
 	mux.HandleFunc( "POST /v1/users/{id}/revoke-access" , server.handleRevokeAccess )
+	mux.HandleFunc( "POST /v1/users/{id}/reset-two-factor" , server.handleResetTwoFactor )
+	mux.HandleFunc( "POST /v1/users/{id}/delete" , server.handleDeleteUser )
+	mux.HandleFunc( "POST /v1/owner" , server.handleTransferOwner )
 	mux.HandleFunc( "GET /v1/api-keys" , server.handleListAPIKeys )
 	mux.HandleFunc( "POST /v1/api-keys" , server.handleCreateAPIKey )
 	mux.HandleFunc( "POST /v1/portal-connect" , server.handlePortalConnect )
 	mux.HandleFunc( "POST /v1/api-keys/{id}/revoke" , server.handleRevokeAPIKey )
+	mux.HandleFunc( "POST /v1/api-keys/{id}/delete" , server.handleDeleteAPIKey )
+	mux.HandleFunc( "POST /v1/invite-links" , server.handleCreateInviteLink )
+	mux.HandleFunc( "POST /v1/backup" , server.handleBackup )
+	mux.HandleFunc( "POST /v1/instances/restore" , server.handleRestoreInstance )
 	handler = mux
 	return
 }
@@ -215,6 +279,52 @@ func pathUserID( w http.ResponseWriter , r *http.Request ) ( user_id uint64 , ok
 	return
 }
 
+// BackupRequest is the body of POST /v1/backup.
+type BackupRequest struct {
+	Out        string `json:"out"`
+	IncludeKey bool   `json:"include_key"`
+}
+
+// handleBackup is why a backup can run against a live server: bolt lets only
+// this process read the file, so the copy has to be made from in here.
+func ( server *Server ) handleBackup( w http.ResponseWriter , r *http.Request ) {
+	request := BackupRequest{}
+	if decodeBody( w , r , &request ) == false { return }
+	result , err := backup.Create( server.instances , server.settings.Get() , backup.Options{ Out: request.Out , IncludeKey: request.IncludeKey } )
+	if err != nil {
+		writeError( w , http.StatusInternalServerError , err.Error() )
+		return
+	}
+	writeJSON( w , http.StatusOK , result )
+}
+
+// RestoreInstanceRequest is the body of POST /v1/instances/restore.
+type RestoreInstanceRequest struct {
+	From    string `json:"from"`
+	IID     string `json:"iid"`
+	KeyFile string `json:"key_file"`
+}
+
+// handleRestoreInstance puts one instance's export back while the server
+// keeps serving every other instance (spec INST-38).
+func ( server *Server ) handleRestoreInstance( w http.ResponseWriter , r *http.Request ) {
+	request := RestoreInstanceRequest{}
+	if decodeBody( w , r , &request ) == false { return }
+	if filepath.IsAbs( request.From ) == false || ( request.KeyFile != "" && filepath.IsAbs( request.KeyFile ) == false ) {
+		writeError( w , http.StatusBadRequest , "from and key_file must be absolute paths" )
+		return
+	}
+	result , err := backup.RestoreInstance( server.instances , server.settings.Get() , backup.InstanceRestoreOptions{ From: request.From , IID: request.IID , KeyFile: request.KeyFile } )
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is( err , instances.ErrBusy ) { status = http.StatusConflict }
+		writeError( w , status , err.Error() )
+		return
+	}
+	log.Printf( "[instances] instance %s restored from an export made %s" , result.Manifest.Instance , result.Manifest.CreatedAt.Format( time.RFC3339 ) )
+	writeJSON( w , http.StatusOK , result )
+}
+
 // HealthResponse tells a client it is talking to a live server, and which one.
 type HealthResponse struct {
 	ProjectName string `json:"project_name"`
@@ -229,24 +339,64 @@ type UserResponse struct {
 	DisplayName string `json:"display_name"`
 	Role        string `json:"role"`
 	Disabled    bool   `json:"disabled"`
+	Owner       bool   `json:"owner"`
 	Credential  string `json:"credential,omitempty"`
+	// LoginLink describes the link Credential opens: how often, how long.
+	LoginLink *models.LoginLinkInfo `json:"login_link,omitempty"`
 }
 
-func userResponse( user *models.User , credential string ) ( result UserResponse ) {
+func userResponse( user *models.User , owner_id uint64 , credential string ) ( result UserResponse ) {
 	result = UserResponse{
 		ID:          user.ID,
 		DisplayName: user.DisplayName,
 		Role:        user.Role,
 		Disabled:    user.Disabled(),
+		Owner:       user.ID == owner_id,
 		Credential:  credential,
 	}
 	return
+}
+
+// TransferOwnerRequest is the body of POST /v1/owner.
+type TransferOwnerRequest struct {
+	UserID uint64 `json:"user_id"`
+}
+
+// writeOwnedUser re-reads a user and the owner marker and answers with both,
+// so every response reflects what is actually stored.
+func ( server *Server ) writeOwnedUser( w http.ResponseWriter , store *db.Store , user_id uint64 , credential string , link *models.LoginLinkInfo ) {
+	user , err := models.GetUser( store , user_id )
+	if err != nil {
+		writeError( w , http.StatusInternalServerError , err.Error() )
+		return
+	}
+	owner_id , err := models.OwnerID( store )
+	if err != nil {
+		writeError( w , http.StatusInternalServerError , err.Error() )
+		return
+	}
+	result := userResponse( user , owner_id , credential )
+	result.LoginLink = link
+	writeJSON( w , http.StatusOK , result )
 }
 
 // CreateUserRequest is the body of POST /v1/users.
 type CreateUserRequest struct {
 	DisplayName string `json:"display_name"`
 	Role        string `json:"role"`
+	models.LoginLinkRequest
+}
+
+// loginLink resolves a link request against the live config, as the web
+// routes do.
+func ( server *Server ) loginLink( w http.ResponseWriter , request models.LoginLinkRequest ) ( options models.LoginLinkOptions , ok bool ) {
+	options , err := models.ResolveLoginLink( request , server.cfg().LoginTokenTTL , server.cfg().MultiUseLoginTokenTTL )
+	if err != nil {
+		writeError( w , http.StatusBadRequest , err.Error() )
+		return
+	}
+	ok = true
+	return
 }
 
 // SetDisabledRequest is the body of POST /v1/users/{id}/disabled.
@@ -305,9 +455,9 @@ func apiKeyResponse( key *models.APIKey , display_name string , credential strin
 
 // displayNames builds the id -> name lookup the key listings need, in one
 // pass, rather than reading a user record per key.
-func ( server *Server ) displayNames() ( names map[ uint64 ]string , err error ) {
+func ( server *Server ) displayNames( store *db.Store ) ( names map[ uint64 ]string , err error ) {
 	names = map[ uint64 ]string{}
-	users , err := models.ListUsers( server.store )
+	users , err := models.ListUsers( store )
 	if err != nil { return }
 	for _ , user := range users {
 		names[ user.ID ] = user.DisplayName
@@ -317,6 +467,9 @@ func ( server *Server ) displayNames() ( names map[ uint64 ]string , err error )
 
 // handleListAPIKeys lists every key, or one user's with ?user_id=N.
 func ( server *Server ) handleListAPIKeys( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
 	var user_id uint64
 	if raw := r.URL.Query().Get( "user_id" ); raw != "" {
 		parsed , parse_err := strconv.ParseUint( raw , 10 , 64 )
@@ -330,16 +483,16 @@ func ( server *Server ) handleListAPIKeys( w http.ResponseWriter , r *http.Reque
 	var keys []*models.APIKey
 	var err error
 	if user_id == 0 {
-		keys , err = models.ListAPIKeys( server.store )
+		keys , err = models.ListAPIKeys( store )
 	} else {
-		keys , err = models.ListAPIKeysForUser( server.store , user_id )
+		keys , err = models.ListAPIKeysForUser( store , user_id )
 	}
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
 
-	names , err := server.displayNames()
+	names , err := server.displayNames( store )
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
@@ -362,7 +515,10 @@ type PortalConnectRequest struct {
 // API keys screen, for an install with no browser at hand. The shell is the
 // owner's say-so (models.ConnectPortal, actor 0).
 func ( server *Server ) handlePortalConnect( w http.ResponseWriter , r *http.Request ) {
-	if server.cfg.APIKeysEnabled == false {
+	store , release , scope_ok := server.scopedOrControl( w , r )
+	if scope_ok == false { return }
+	defer release()
+	if server.cfg().APIKeysEnabled == false {
 		writeError( w , http.StatusForbidden , "api keys are disabled on this server (auth.api_keys: false)" )
 		return
 	}
@@ -373,7 +529,7 @@ func ( server *Server ) handlePortalConnect( w http.ResponseWriter , r *http.Req
 		writeError( w , http.StatusBadRequest , "days must be 1-365" )
 		return
 	}
-	credential , key , user , err := models.ConnectPortal( server.store , 0 , body.Name , time.Duration( body.Days ) * 24 * time.Hour )
+	credential , key , user , err := models.ConnectPortal( store , 0 , body.Name , time.Duration( body.Days ) * 24 * time.Hour )
 	if err != nil {
 		writeError( w , http.StatusBadRequest , err.Error() )
 		return
@@ -388,8 +544,11 @@ func ( server *Server ) handlePortalConnect( w http.ResponseWriter , r *http.Req
 // that a key cannot outrank its owner is enforced here too: this endpoint
 // cannot mint an admin key for a non-admin account.
 func ( server *Server ) handleCreateAPIKey( w http.ResponseWriter , r *http.Request ) {
-	if server.cfg.APIKeysEnabled == false {
-		writeError( w , http.StatusForbidden , "api keys are disabled on this server (API_KEYS=false)" )
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	if server.cfg().APIKeysEnabled == false {
+		writeError( w , http.StatusForbidden , "api keys are disabled on this server (auth.api_keys: false)" )
 		return
 	}
 
@@ -408,19 +567,19 @@ func ( server *Server ) handleCreateAPIKey( w http.ResponseWriter , r *http.Requ
 		writeError( w , http.StatusBadRequest , "role must be admin or user" )
 		return
 	}
-	ttl , ok := models.APIKeyTTLFromDays( body.ExpiresInDays , server.cfg.APIKeyTTL )
+	ttl , ok := models.APIKeyTTLFromDays( body.ExpiresInDays , server.cfg().APIKeyTTL )
 	if ok == false {
 		writeError( w , http.StatusBadRequest , "expires_in_days must be 0 (never) or up to 3650" )
 		return
 	}
 
-	user , err := models.GetUser( server.store , body.UserID )
+	user , err := models.GetUser( store , body.UserID )
 	if err != nil {
 		writeError( w , http.StatusNotFound , fmt.Sprintf( "no user with id %d" , body.UserID ) )
 		return
 	}
 
-	credential , key , err := models.IssueAPIKey( server.store , user.ID , body.Name , role , ttl )
+	credential , key , err := models.IssueAPIKey( store , user.ID , body.Name , role , ttl )
 	if err != nil {
 		writeError( w , http.StatusBadRequest , err.Error() )
 		return
@@ -428,27 +587,107 @@ func ( server *Server ) handleCreateAPIKey( w http.ResponseWriter , r *http.Requ
 	writeJSON( w , http.StatusOK , apiKeyResponse( key , user.DisplayName , credential ) )
 }
 
+// CreateInviteLinkRequest is the body of POST /v1/invite-links. UserID is
+// the admin the link is made as: it lives only while they stay an enabled
+// admin, exactly like one made in the web UI.
+type CreateInviteLinkRequest struct {
+	UserID  uint64 `json:"user_id"`
+	Label   string `json:"label"`
+	MaxUses int    `json:"max_uses"`
+	Days    int    `json:"days"`
+}
+
+// InviteLinkResponse carries the credential once, on creation.
+type InviteLinkResponse struct {
+	ID         string    `json:"id"`
+	Label      string    `json:"label"`
+	MaxUses    int       `json:"max_uses"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	Credential string    `json:"credential,omitempty"`
+}
+
+func InviteLinkFromModel( link *models.InviteLink , credential string ) ( result InviteLinkResponse ) {
+	result = InviteLinkResponse{
+		ID:         link.ID,
+		Label:      link.Label,
+		MaxUses:    link.MaxUses,
+		ExpiresAt:  link.ExpiresAt,
+		Credential: credential,
+	}
+	return
+}
+
+func ( server *Server ) handleCreateInviteLink( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	body := CreateInviteLinkRequest{}
+	if decodeBody( w , r , &body ) == false { return }
+	credential , link , err := models.IssueInviteLinkAs( store , body.UserID , body.Label , body.MaxUses , body.Days )
+	if errors.Is( err , db.ErrNotFound ) {
+		writeError( w , http.StatusNotFound , fmt.Sprintf( "no user with id %d" , body.UserID ) )
+		return
+	}
+	if err != nil {
+		writeError( w , http.StatusBadRequest , err.Error() )
+		return
+	}
+	writeJSON( w , http.StatusOK , InviteLinkFromModel( link , credential ) )
+}
+
 func ( server *Server ) handleRevokeAPIKey( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
 	key_id := r.PathValue( "id" )
-	key , err := models.GetAPIKey( server.store , key_id )
+	key , err := models.GetAPIKey( store , key_id )
 	if err != nil {
 		writeError( w , http.StatusNotFound , fmt.Sprintf( "no api key with id %s" , key_id ) )
 		return
 	}
-	if err = models.RevokeAPIKey( server.store , key.ID ); err != nil {
+	if err = models.RevokeAPIKey( store , key.ID ); err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
 
 	// Re-read rather than patching the copy in hand, so the response reflects
 	// what is actually stored.
-	key , err = models.GetAPIKey( server.store , key.ID )
+	key , err = models.GetAPIKey( store , key.ID )
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
-	names , err := server.displayNames()
+	names , err := server.displayNames( store )
 	if err != nil {
+		writeError( w , http.StatusInternalServerError , err.Error() )
+		return
+	}
+	writeJSON( w , http.StatusOK , apiKeyResponse( key , names[ key.UserID ] , "" ) )
+}
+
+// handleDeleteAPIKey answers with the key as it was just before deletion, so
+// the CLI can say what it removed.
+func ( server *Server ) handleDeleteAPIKey( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	key_id := r.PathValue( "id" )
+	key , err := models.GetAPIKey( store , key_id )
+	if err != nil {
+		writeError( w , http.StatusNotFound , fmt.Sprintf( "no api key with id %s" , key_id ) )
+		return
+	}
+	names , err := server.displayNames( store )
+	if err != nil {
+		writeError( w , http.StatusInternalServerError , err.Error() )
+		return
+	}
+	// The CLI has no undo, so its delete is the hard one (see PurgeAPIKey).
+	if err = models.PurgeAPIKey( store , key.ID ); err != nil {
+		if errors.Is( err , db.ErrNotFound ) {
+			writeError( w , http.StatusNotFound , fmt.Sprintf( "no api key with id %s" , key_id ) )
+			return
+		}
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
@@ -457,20 +696,28 @@ func ( server *Server ) handleRevokeAPIKey( w http.ResponseWriter , r *http.Requ
 
 func ( server *Server ) handleHealth( w http.ResponseWriter , r *http.Request ) {
 	writeJSON( w , http.StatusOK , HealthResponse{
-		ProjectName: server.cfg.ProjectName,
-		AppDir:      server.cfg.AppDir,
+		ProjectName: server.cfg().ProjectName,
+		AppDir:      server.cfg().AppDir,
 	} )
 }
 
 func ( server *Server ) handleListUsers( w http.ResponseWriter , r *http.Request ) {
-	users , err := models.ListUsers( server.store )
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	users , err := models.ListUsers( store )
+	if err != nil {
+		writeError( w , http.StatusInternalServerError , err.Error() )
+		return
+	}
+	owner_id , err := models.OwnerID( store )
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
 	out := []UserResponse{}
 	for _ , user := range users {
-		out = append( out , userResponse( user , "" ) )
+		out = append( out , userResponse( user , owner_id , "" ) )
 	}
 	writeJSON( w , http.StatusOK , out )
 }
@@ -479,6 +726,9 @@ func ( server *Server ) handleListUsers( w http.ResponseWriter , r *http.Request
 // routes use, so a user created over the socket cannot be shaped differently
 // from one created in the UI.
 func ( server *Server ) handleCreateUser( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
 	body := CreateUserRequest{}
 	if decodeBody( w , r , &body ) == false { return }
 
@@ -490,84 +740,250 @@ func ( server *Server ) handleCreateUser( w http.ResponseWriter , r *http.Reques
 		writeError( w , http.StatusBadRequest , "role must be admin or user" )
 		return
 	}
+	options , ok := server.loginLink( w , body.LoginLinkRequest )
+	if ok == false { return }
 
-	user , err := models.CreateUser( server.store , body.DisplayName , body.Role )
+	user , err := models.CreateUser( store , body.DisplayName , body.Role )
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
-	credential , err := models.IssueLoginToken( server.store , user.ID , server.cfg.LoginTokenTTL )
+	credential , info , err := models.IssueLoginLink( store , user.ID , options )
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
-	writeJSON( w , http.StatusOK , userResponse( user , credential ) )
+	server.writeOwnedUser( w , store , user.ID , credential , &info )
 }
 
 func ( server *Server ) handleReissueLogin( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
 	user_id , ok := pathUserID( w , r )
 	if ok == false { return }
 
-	user , err := models.GetUser( server.store , user_id )
+	// The body is optional: no body is a link that works once.
+	body := models.LoginLinkRequest{}
+	if r.ContentLength != 0 && decodeBody( w , r , &body ) == false { return }
+	options , ok := server.loginLink( w , body )
+	if ok == false { return }
+
+	user , err := models.GetUser( store , user_id )
 	if err != nil {
 		writeError( w , http.StatusNotFound , fmt.Sprintf( "no user with id %d" , user_id ) )
 		return
 	}
-	credential , err := models.IssueLoginToken( server.store , user.ID , server.cfg.LoginTokenTTL )
+	credential , info , err := models.IssueLoginLink( store , user.ID , options )
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
-	writeJSON( w , http.StatusOK , userResponse( user , credential ) )
+	server.writeOwnedUser( w , store , user.ID , credential , &info )
 }
 
 // handleSetDisabled goes through models.SetUserDisabled, which deletes the
-// account's sessions and unused login links in the same transaction as the
+// account's sessions and live login links in the same transaction as the
 // change. Keeping that in the model rather than in each caller is what keeps
 // "disabled" meaning "logged out now" no matter which door the change came
 // through.
 func ( server *Server ) handleSetDisabled( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
 	user_id , ok := pathUserID( w , r )
 	if ok == false { return }
 
 	body := SetDisabledRequest{}
 	if decodeBody( w , r , &body ) == false { return }
 
-	user , err := models.GetUser( server.store , user_id )
+	user , err := models.GetUser( store , user_id )
 	if err != nil {
 		writeError( w , http.StatusNotFound , fmt.Sprintf( "no user with id %d" , user_id ) )
 		return
 	}
-	if err = models.SetUserDisabled( server.store , user.ID , body.Disabled ); err != nil {
+	if err = models.SetUserDisabled( store , user.ID , body.Disabled ); err != nil {
+		if errors.Is( err , models.ErrOwnerProtected ) {
+			writeError( w , http.StatusForbidden , err.Error() )
+			return
+		}
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
 
 	// Re-read rather than patching the copy in hand, so the response
 	// reflects what is actually stored.
-	user , err = models.GetUser( server.store , user.ID )
-	if err != nil {
-		writeError( w , http.StatusInternalServerError , err.Error() )
-		return
-	}
-	writeJSON( w , http.StatusOK , userResponse( user , "" ) )
+	server.writeOwnedUser( w , store , user.ID , "" , nil )
 }
 
 // handleRevokeAccess is models.RevokeAllCredentials over the socket: every
-// session, unused login link, and live API key the account holds stops
+// session, live login link, and live API key the account holds stops
 // working now. The account stays enabled.
+//
+// Unlike the web route, this one may cut off the owner: when it is the
+// owner's own credentials that leaked, the operator is who cleans up.
 func ( server *Server ) handleRevokeAccess( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
 	user_id , ok := pathUserID( w , r )
 	if ok == false { return }
 
-	if _ , err := models.GetUser( server.store , user_id ); err != nil {
+	if _ , err := models.GetUser( store , user_id ); err != nil {
 		writeError( w , http.StatusNotFound , fmt.Sprintf( "no user with id %d" , user_id ) )
 		return
 	}
-	revoked , err := models.RevokeAllCredentials( server.store , user_id )
+	revoked , err := models.RevokeAllCredentials( store , user_id , true )
 	if err != nil {
 		writeError( w , http.StatusInternalServerError , err.Error() )
 		return
 	}
 	writeJSON( w , http.StatusOK , revoked )
+}
+
+// handleResetTwoFactor is models.ResetTwoFactor with the operator as the actor,
+// who may reset anyone: it is the way back for an owner locked out.
+func ( server *Server ) handleResetTwoFactor( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	user_id , ok := pathUserID( w , r )
+	if ok == false { return }
+
+	err := models.ResetTwoFactor( store , user_id , 0 )
+	switch {
+	case err == nil:
+		writeJSON( w , http.StatusOK , map[ string ]bool{ "ok": true } )
+	case errors.Is( err , db.ErrNotFound ):
+		writeError( w , http.StatusNotFound , fmt.Sprintf( "no user with id %d" , user_id ) )
+	default:
+		writeError( w , http.StatusInternalServerError , err.Error() )
+	}
+}
+
+// handleDeleteUser is models.DeleteUser with the operator as the actor: any
+// account but the owner can be deleted, admins included. The owner has to be
+// moved first with POST /v1/owner.
+func ( server *Server ) handleDeleteUser( w http.ResponseWriter , r *http.Request ) {
+	store , release , scope_ok := server.scoped( w , r )
+	if scope_ok == false { return }
+	defer release()
+	user_id , ok := pathUserID( w , r )
+	if ok == false { return }
+
+	removed , err := models.DeleteUser( store , user_id , 0 )
+	switch {
+	case err == nil:
+		writeJSON( w , http.StatusOK , removed )
+	case errors.Is( err , db.ErrNotFound ):
+		writeError( w , http.StatusNotFound , fmt.Sprintf( "no user with id %d" , user_id ) )
+	case errors.Is( err , models.ErrOwnerProtected ):
+		writeError( w , http.StatusForbidden , err.Error() )
+	default:
+		writeError( w , http.StatusInternalServerError , err.Error() )
+	}
+}
+
+// handleTransferOwner moves ownership to another enabled admin. There is no
+// web route for this on purpose -- see models.TransferOwner.
+func ( server *Server ) handleTransferOwner( w http.ResponseWriter , r *http.Request ) {
+	body := TransferOwnerRequest{}
+	if decodeBody( w , r , &body ) == false { return }
+
+	err := models.TransferOwner( server.instances.Control() , body.UserID )
+	switch {
+	case err == nil:
+		server.writeOwnedUser( w , server.instances.Control() , body.UserID , "" , nil )
+	case errors.Is( err , db.ErrNotFound ):
+		writeError( w , http.StatusNotFound , fmt.Sprintf( "no user with id %d" , body.UserID ) )
+	case errors.Is( err , models.ErrNotAdmin ):
+		writeError( w , http.StatusBadRequest , err.Error() )
+	default:
+		writeError( w , http.StatusInternalServerError , err.Error() )
+	}
+}
+
+// ScopeError is a scope that could not be resolved, with the status a request
+// for it is refused with.
+type ScopeError struct {
+	Status  int
+	Message string
+}
+
+func ( err *ScopeError ) Error() ( result string ) {
+	result = err.Message
+	return
+}
+
+// Resolve turns a scope -- "c" for control.db, an instance id, or empty --
+// into the database to act on. Empty means the one active instance, and is
+// refused when there are several. The CLI and the control socket both
+// resolve through here, so they apply the same rules. release must be called
+// when the caller is done with store.
+func Resolve( manager *instances.Manager , scope string ) ( store *db.Store , release func() , err error ) {
+	release = func() {}
+	switch {
+	case scope == instances.ControlScope:
+		store = manager.Control()
+	case scope == "":
+		iid , only := manager.Only()
+		if only == false {
+			err = &ScopeError{
+				Status: http.StatusBadRequest,
+				Message: fmt.Sprintf( "this server has %d instances: name one with --instance <id>, or --instance c for the owner's own account" , len( manager.Active() ) ),
+			}
+			return
+		}
+		store , release , err = acquireScope( manager , iid )
+	case instances.ValidIID( scope ):
+		store , release , err = acquireScope( manager , scope )
+	default:
+		err = &ScopeError{ Status: http.StatusBadRequest , Message: "the instance must be an instance id, or c for the owner's own account" }
+	}
+	return
+}
+
+func acquireScope( manager *instances.Manager , iid string ) ( store *db.Store , release func() , err error ) {
+	store , release , err = manager.Acquire( iid )
+	switch {
+	case err == nil:
+	case errors.Is( err , instances.ErrOffline ):
+		err = &ScopeError{ Status: http.StatusNotFound , Message: "instance is offline" }
+	default:
+		err = &ScopeError{ Status: http.StatusNotFound , Message: "no such instance" }
+	}
+	return
+}
+
+// scoped is the database the request's X-Instance header names.
+func ( server *Server ) scoped( w http.ResponseWriter , r *http.Request ) ( store *db.Store , release func() , ok bool ) {
+	store , release , err := Resolve( server.instances , r.Header.Get( ScopeHeader ) )
+	if err != nil {
+		status := http.StatusInternalServerError
+		var scope_err *ScopeError
+		if errors.As( err , &scope_err ) { status = scope_err.Status }
+		writeError( w , status , err.Error() )
+		return
+	}
+	ok = true
+	return
+}
+
+// scopedOrControl is scoped, except that no header means control.db.
+func ( server *Server ) scopedOrControl( w http.ResponseWriter , r *http.Request ) ( store *db.Store , release func() , ok bool ) {
+	if r.Header.Get( ScopeHeader ) == "" {
+		r.Header.Set( ScopeHeader , instances.ControlScope )
+	}
+	store , release , ok = server.scoped( w , r )
+	return
+}
+
+// handleListInstances is `manage list-instances`.
+func ( server *Server ) handleListInstances( w http.ResponseWriter , r *http.Request ) {
+	writeJSON( w , http.StatusOK , server.instances.List() )
+}
+
+func ( server *Server ) cfg() ( cfg *config.Config ) {
+	cfg = server.settings.Get()
+	return
 }

@@ -97,7 +97,7 @@ const Games = {
   },
 
   isOwner() {
-    return Boolean( App.me && App.me.owner );
+    return Boolean( App.me && App.me.game_admin );
   },
 
   card( game ) {

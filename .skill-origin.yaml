@@ -1,11 +1,12 @@
 # Written by the skill that scaffolded this app; `webserver-upgrade` reads and
 # updates it. Commit it: it is how an update knows where this app started.
 skill: go-webserver
-commit: bdc6937c460d388dac30ddfbba4cabd09688c61b
+commit: 9548fd5923fab6c1acad5deeed7edbdb14d1428a
 project_name: "Rook"
 slug: rook
 module_path: rook
 port: 9384
-features: [api_keys, openapi]
-pruned: [passwords, two_factor, invite_links, files, webhooks, metrics, backups, mcp, jobs, maintenance, settings, shortcuts]
+features: [api_keys, invite_links, two_factor]
+pruned: [backups, files, maintenance, mcp, metrics, passwords, settings, shortcuts, webhooks]
+tests: true
 skipped: [about, bootstrap-grid, bulk-routes, files, theme-builtin-changes, theme-top-bar]

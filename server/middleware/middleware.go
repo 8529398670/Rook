@@ -5,7 +5,6 @@
 package middleware
 
 import (
-	errors "errors"
 	log "log"
 	netip "net/netip"
 	path "path"
@@ -15,14 +14,15 @@ import (
 	time "time"
 
 	fiber "github.com/gofiber/fiber/v3"
-	helmet "github.com/gofiber/fiber/v3/middleware/helmet"
 	limiter "github.com/gofiber/fiber/v3/middleware/limiter"
 	recoverer "github.com/gofiber/fiber/v3/middleware/recover"
 
-	apidoc "rook/server/apidoc"
 	config "rook/server/config"
 	logs "rook/server/logs"
 )
+
+// robotsPolicy keeps every response out of search results.
+const robotsPolicy = "noindex, nofollow"
 
 // SecurityHeaders assumes everything the page needs is same-origin, which is
 // true for this template on purpose: libraries are downloaded once and served
@@ -30,94 +30,205 @@ import (
 // lets the CSP stay this tight, and it is why adding a <script src> pointing
 // at some other origin will visibly break -- the fix is to vendor the file,
 // not to loosen the policy.
-func SecurityHeaders( cfg *config.Config ) ( handler fiber.Handler ) {
-	content_security_policy := "default-src 'self'; " +
-		"script-src 'self'; " +
-		"style-src 'self'; " +
-		"img-src 'self' data:; " +
-		"font-src 'self'; " +
-		"connect-src 'self'; " +
-		"object-src 'none'; " +
-		"base-uri 'self'; " +
-		"form-action 'self'; " +
-		"frame-ancestors 'none'"
-
-	hsts_max_age := 0
-	if cfg.SecureCookies {
-		// Only claim HTTPS-only when the deployment actually is. Sending HSTS
-		// from a local http:// run would pin the browser to https for
-		// localhost and break every other project on that port.
-		hsts_max_age = 63072000
+//
+// server.secure_cookies decides HSTS and can change while the server runs,
+// so the setting is read per request.
+func SecurityHeaders( settings *config.Holder ) ( handler fiber.Handler ) {
+	handler = func( c fiber.Ctx ) ( err error ) {
+		setSecurityHeaders( c , settings.Get().SecureCookies )
+		err = c.Next()
+		return
 	}
-
-	handler = helmet.New( helmet.Config{
-		ContentSecurityPolicy:     content_security_policy,
-		XFrameOptions:             "DENY",
-		ContentTypeNosniff:        "nosniff",
-		ReferrerPolicy:            "same-origin",
-		PermissionPolicy:          "geolocation=(), microphone=(), camera=(), payment=(), usb=()",
-		CrossOriginOpenerPolicy:   "same-origin",
-		CrossOriginResourcePolicy: "same-origin",
-		XDNSPrefetchControl:       "off",
-		HSTSMaxAge:                hsts_max_age,
-		HSTSExcludeSubdomains:     false,
-	} )
 	return
 }
 
-// RateLimit is a per-process, in-memory limiter. That is exactly right for
-// the single container dockerRun.sh builds. Run more than one replica and the
-// counters stop being shared, so each replica would allow the full budget --
-// move to a shared store (limiter.Config.Storage) at that point rather than
-// assuming the limit still holds.
+// contentSecurityPolicy allows this origin only.
+const contentSecurityPolicy = "default-src 'self'; " +
+	"script-src 'self'; " +
+	"style-src 'self'; " +
+	"img-src 'self' data:; " +
+	"font-src 'self'; " +
+	"connect-src 'self'; " +
+	"object-src 'none'; " +
+	"base-uri 'self'; " +
+	"form-action 'self'; " +
+	"frame-ancestors 'none'"
+
+// hstsPolicy is two years, subdomains included.
+const hstsPolicy = "max-age=63072000; includeSubDomains"
+
+// securityHeaderList is every header sent on every answer, the same list
+// python-webserver sends. It is a plain list rather than fiber's helmet so the
+// error handler can put the same headers on an answer no middleware saw (a
+// body over the limit), and because helmet sends HSTS only on a request it
+// sees as HTTPS, which behind a proxy that ends TLS (Cloudflare Tunnel) is
+// never.
+var securityHeaderList = [][ 2 ]string{
+	{ fiber.HeaderContentSecurityPolicy , contentSecurityPolicy },
+	{ fiber.HeaderXFrameOptions , "DENY" },
+	{ fiber.HeaderXContentTypeOptions , "nosniff" },
+	{ fiber.HeaderReferrerPolicy , "same-origin" },
+	{ fiber.HeaderPermissionsPolicy , "geolocation=(), microphone=(), camera=(), payment=(), usb=()" },
+	{ "Cross-Origin-Opener-Policy" , "same-origin" },
+	{ "Cross-Origin-Resource-Policy" , "same-origin" },
+	{ "Cross-Origin-Embedder-Policy" , "require-corp" },
+	{ "Origin-Agent-Cluster" , "?1" },
+	{ "X-DNS-Prefetch-Control" , "off" },
+	{ "X-Download-Options" , "noopen" },
+	{ "X-Permitted-Cross-Domain-Policies" , "none" },
+	{ fiber.HeaderXXSSProtection , "0" },
+	// Every app built from this template is private, and robots.txt only
+	// asks: this covers a crawler that reaches a page anyway.
+	{ fiber.HeaderXRobotsTag , robotsPolicy },
+}
+
+// setSecurityHeaders puts the headers on an answer. A route that needs a
+// stricter value (the login page's Referrer-Policy: no-referrer) sets its own
+// afterwards, which replaces this one.
+func setSecurityHeaders( c fiber.Ctx , secure_cookies bool ) {
+	for _ , header := range securityHeaderList {
+		c.Set( header[ 0 ] , header[ 1 ] )
+	}
+	if secure_cookies {
+		// Only claim HTTPS-only when the deployment actually is. Sending HSTS
+		// from a local http:// run would pin the browser to https for
+		// localhost and break every other project on that port.
+		c.Set( fiber.HeaderStrictTransportSecurity , hstsPolicy )
+	}
+}
+
+// rateBudget is which limit a request counts against.
+type rateBudget int
+
+const (
+	budgetGeneral rateBudget = iota
+	budgetSignIn
+	budgetNone
+)
+
+// signInPaths are the exact POSTs that try a credential. Joining through an
+// invite link counts: each of those calls takes a PIN or mints an account.
+var signInPaths = map[string]bool{
+	"/api/login":            true,
+	"/api/login/two-factor": true,
+	"/api/join/info":        true,
+	"/api/join/match":       true,
+	"/api/join/claim":       true,
+	"/api/join/create":      true,
+}
+
+
+// staticAsset is a file the page loads (/js/app.js, /vendor/...), as opposed
+// to the page itself, an API call, or a login or invite link -- whose
+// credential can contain a dot, which is why those are ruled out first.
+func staticAsset( method string , request_path string ) ( result bool ) {
+	if method != fiber.MethodGet && method != fiber.MethodHead { return }
+	for _ , prefix := range []string{ "/api/" , "/login/" , "/join/" , "/mcp" } {
+		if strings.HasPrefix( request_path , prefix ) { return }
+	}
+	result = path.Ext( request_path ) != ""
+	return
+}
+
+// budgetFor sorts a request.
 //
-// Only the API and login links count against it. The page's own files are
-// static and cheap, and one page load fetches some forty of them -- counted,
-// two or three loads from one household's IP (signing up through a link
-// reloads the app) used the whole budget and locked everyone there out.
+// The path is normalised first because fiber's routing is not strict: it
+// ignores case and a trailing slash, so /API/LOGIN/ reaches the same handler
+// as /api/login. Comparing the raw path would let a caller pick a spelling
+// that skips the sign-in budget, or one that passes for a static file.
 //
-// A budget belongs to an address, or for IPv6 to its /64 (rateKey). It writes
-// to logger (nil is fine) and the server's own log: the first 429 an address
-// gets in a window, so a lockout can be seen, and once per process when a
-// request carries a proxy's address header while server.trust_proxy is off
-// (warnProxyHeaders).
-func RateLimit( cfg *config.Config , logger *logs.Logger ) ( handler fiber.Handler ) {
-	refusals := &limitNotices{ last: map[ string ]time.Time{} }
-	var warned atomic.Bool
-	limited := limiter.New( limiter.Config{
-		Max:        cfg.RateLimitMax,
-		Expiration: cfg.RateLimitWindow,
-		Next: func( c fiber.Ctx ) ( skip bool ) {
-			request_path := c.Path()
-			skip = strings.HasPrefix( request_path , "/api/" ) == false && strings.HasPrefix( request_path , "/login/" ) == false
-			return
-		},
-		KeyGenerator: func( c fiber.Ctx ) ( result string ) {
-			result = rateKey( c.IP() )
-			return
-		},
-		LimitReached: func( c fiber.Ctx ) ( err error ) {
-			refusals.note( c , logger , "general" , rateKey( c.IP() ) , cfg.RateLimitWindow )
-			err = apidoc.Refuse( c , fiber.StatusTooManyRequests , "too many requests" , "" )
-			return
-		},
-	} )
-	handler = func( c fiber.Ctx ) ( err error ) {
-		if warned.Load() == false { warnProxyHeaders( c , cfg , logger , &warned ) }
-		err = limited( c )
-		return
+// Static files are exempt because index.html alone pulls in more than twenty,
+// all no-store, so counting them meant about five reloads a minute hit a 429.
+// Serving one touches no database and no credential. The page itself is not
+// exempt, and neither is anything under /api.
+func budgetFor( method string , request_path string ) ( budget rateBudget ) {
+	normalised := normalisedPath( request_path )
+	switch {
+	case method == fiber.MethodPost && signInPaths[ normalised ]:
+		budget = budgetSignIn
+	case staticAsset( method , normalised ):
+		budget = budgetNone
 	}
 	return
 }
 
 // normalisedPath is a request path the way the router matches it: in any
 // case, and with or without a trailing slash. Whatever decides by path (the
-// request log's skip list) reads this, so no spelling of a path gets a
-// different answer from the route it reaches.
+// rate budgets, the request log's skip list) reads this, so no spelling of a
+// path gets a different answer from the route it reaches.
 func normalisedPath( request_path string ) ( normalised string ) {
 	normalised = strings.ToLower( request_path )
 	if len( normalised ) > 1 {
 		normalised = strings.TrimRight( normalised , "/" )
+	}
+	return
+}
+
+// RateLimit is a per-process, in-memory limiter. That is exactly right for
+// the single container docker/run.sh builds. Run more than one replica and the
+// counters stop being shared, so each replica would allow the full budget --
+// move to a shared store (limiter.Config.Storage) at that point rather than
+// assuming the limit still holds.
+//
+// Each address has three budgets over the same window: one for signing in, one
+// for the chunks of an upload, and one for everything else. Keeping them apart
+// means a page full of API calls cannot lock someone out of signing in, and
+// guessing at sign-in does not get the budget the rest of the app has.
+//
+// The budgets and the window are read per request, so an edit to any of
+// server.rate_limit_max, rate_limit_signin_max, rate_limit_upload_max or
+// rate_limit_window_seconds applies at once.
+//
+// A budget belongs to an address, or for IPv6 to its /64 (rateKey): one home
+// or one server gets a whole /64, so counting each /128 alone would hand
+// whoever has one as many budgets as they care to pick addresses.
+//
+// It writes to logger (nil is fine) and the server's own log twice over: the
+// first 429 a budget gives in a window, so a lockout can be seen, and once per
+// process when a request carries a proxy's address header while
+// server.trust_proxy is off (warnProxyHeaders). RequestLog runs after this, so
+// those 429s would otherwise appear nowhere.
+func RateLimit( settings *config.Holder , logger *logs.Logger ) ( handler fiber.Handler ) {
+	refusals := &limitNotices{ last: map[ string ]time.Time{} }
+	limited := func( prefix string , limit func( cfg *config.Config ) int ) ( result fiber.Handler ) {
+		result = limiter.New( limiter.Config{
+			MaxFunc: func( fiber.Ctx ) ( max int ) {
+				max = limit( settings.Get() )
+				return
+			},
+			ExpirationFunc: func( fiber.Ctx ) ( window time.Duration ) {
+				window = settings.Get().RateLimitWindow
+				return
+			},
+			KeyGenerator: func( c fiber.Ctx ) ( key string ) {
+				key = prefix + rateKey( c.IP() )
+				return
+			},
+			LimitReached: func( c fiber.Ctx ) ( err error ) {
+				refusals.note( c , logger , strings.TrimSuffix( prefix , ":" ) , rateKey( c.IP() ) , settings.Get().RateLimitWindow )
+				// Through the ErrorHandler: a page load gets the error page,
+				// and everything else the usual JSON.
+				err = fiber.ErrTooManyRequests
+				return
+			},
+		} )
+		return
+	}
+	general := limited( "general:" , func( cfg *config.Config ) int { return cfg.RateLimitMax } )
+	sign_in := limited( "sign-in:" , func( cfg *config.Config ) int { return cfg.RateLimitSignInMax } )
+
+	var warned atomic.Bool
+	handler = func( c fiber.Ctx ) ( err error ) {
+		if warned.Load() == false { warnProxyHeaders( c , settings.Get() , logger , &warned ) }
+		switch budgetFor( c.Method() , c.Path() ) {
+		case budgetNone:
+			err = c.Next()
+		case budgetSignIn:
+			err = sign_in( c )
+		default:
+			err = general( c )
+		}
+		return
 	}
 	return
 }
@@ -192,29 +303,16 @@ func ( notices *limitNotices ) note( c fiber.Ctx , logger *logs.Logger , budget 
 // Recover keeps one panicking handler from taking the process down with it.
 // Stack traces stay off by default: they are enormously useful in a terminal
 // and a gift to an attacker if they ever reach a response body.
-func Recover( cfg *config.Config ) ( handler fiber.Handler ) {
-	handler = recoverer.New( recoverer.Config{ EnableStackTrace: cfg.SecureCookies == false } )
-	return
-}
-
-// errorStatus is the status a handler's error turns into: a fiber.Error's
-// own code, 500 for anything else. The activity log records it.
-func errorStatus( err error ) ( code int ) {
-	code = fiber.StatusInternalServerError
-	var fiber_err *fiber.Error
-	if errors.As( err , &fiber_err ) {
-		code = fiber_err.Code
+func Recover( settings *config.Holder ) ( handler fiber.Handler ) {
+	traced := recoverer.New( recoverer.Config{ EnableStackTrace: true } )
+	quiet := recoverer.New( recoverer.Config{ EnableStackTrace: false } )
+	handler = func( c fiber.Ctx ) ( err error ) {
+		if settings.Get().SecureCookies {
+			err = quiet( c )
+			return
+		}
+		err = traced( c )
+		return
 	}
-	return
-}
-
-// staticAsset is a request for one of the page's own files (/js, /css, ...),
-// which the activity log leaves out unless logs.static_assets is on.
-func staticAsset( method string , request_path string ) ( result bool ) {
-	if method != fiber.MethodGet && method != fiber.MethodHead { return }
-	for _ , prefix := range []string{ "/api/" , "/login/" , "/join/" } {
-		if strings.HasPrefix( request_path , prefix ) { return }
-	}
-	result = path.Ext( request_path ) != ""
 	return
 }

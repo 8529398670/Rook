@@ -4,6 +4,7 @@ import (
 	json "encoding/json"
 	errors "errors"
 	log "log"
+	strings "strings"
 	sync "sync"
 	atomic "sync/atomic"
 	time "time"
@@ -20,7 +21,7 @@ import (
 // reloads every game exactly where it stood, hands and all.
 type Hub struct {
 	store *db.Store
-	cfg   *config.Config
+	conf  *config.Holder
 
 	mu       sync.RWMutex
 	tables   map[ string ]*Table
@@ -47,10 +48,10 @@ type Hub struct {
 	dms map[ string ]*models.DMConversation
 }
 
-func New( store *db.Store , cfg *config.Config ) ( hub *Hub , err error ) {
+func New( store *db.Store , conf *config.Holder ) ( hub *Hub , err error ) {
 	hub = &Hub{
 		store:  store,
-		cfg:    cfg,
+		conf:   conf,
 		tables: map[ string ]*Table{},
 		lobby:  map[ *Subscriber ]struct{}{},
 		done:   make( chan struct{} ),
@@ -233,7 +234,7 @@ func ( hub *Hub ) Create( user *models.User , name string , options game.Options
 	if err = options.Validate(); err != nil { return }
 
 	hub.mu.Lock()
-	if len( hub.tables ) >= hub.cfg.MaxTables {
+	if len( hub.tables ) >= hub.conf.Get().MaxTables {
 		hub.mu.Unlock()
 		err = ErrTooManyTables
 		return
@@ -356,10 +357,31 @@ func ( hub *Hub ) SetTablePowers( id string , user *models.User , powers TablePo
 	return
 }
 
-// ByCode finds the table a join or watch link points at.
-func ( hub *Hub ) ByCode( code string , watch bool ) ( id string , err error ) {
+// ShareCode is a table's join or watch code as a link carries it: prefixed
+// with this instance's id, "<iid>.<code>", so a link opened by someone signed
+// out says which instance it belongs to (see routes.bindTableCode).
+func ( hub *Hub ) ShareCode( code string ) ( shared string ) {
+	shared = code
+	if scope := hub.store.Scope(); code != "" && scope != "" { shared = scope + "." + code }
+	return
+}
+
+// SplitShareCode splits a link's code into the instance it names and the
+// table's own code. A code from before instances has no instance: iid is "".
+func SplitShareCode( shared string ) ( iid string , code string ) {
+	code = shared
+	if at := strings.LastIndexByte( shared , '.' ); at >= 0 {
+		iid , code = shared[ :at ] , shared[ at+1: ]
+	}
+	return
+}
+
+// ByCode finds the table a join or watch link points at. The code may carry
+// an instance id (ShareCode); one naming another instance matches nothing.
+func ( hub *Hub ) ByCode( shared string , watch bool ) ( id string , err error ) {
 	err = ErrNoSuchLink
-	if code == "" { return }
+	iid , code := SplitShareCode( shared )
+	if code == "" || ( iid != "" && iid != hub.store.Scope() ) { return }
 	hub.mu.RLock()
 	defer hub.mu.RUnlock()
 	for _ , table := range hub.tables {
@@ -486,7 +508,7 @@ func ( hub *Hub ) ForgetUser( user_id uint64 ) {
 // Purge removes tables that finished, or that nobody has touched, longer ago
 // than the retention window. Called from main's hourly purge loop.
 func ( hub *Hub ) Purge() ( removed int ) {
-	cutoff := time.Now().UTC().Add( -hub.cfg.TableRetention )
+	cutoff := time.Now().UTC().Add( -hub.conf.Get().TableRetention )
 	doomed := []string{}
 	hub.mu.RLock()
 	for id , table := range hub.tables {

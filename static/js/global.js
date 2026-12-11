@@ -407,7 +407,7 @@ const Global = {
         remove: async function ( seq ) { Global.update( await Api.deleteDM( other , seq ) ); },
         redraw: function () { Global.redraw(); },
       } ) );
-    } else if ( !other && ( mine || ( this.me && this.me.owner ) ) ) {
+    } else if ( !other && ( mine || ( this.me && this.me.game_admin ) ) ) {
       item.appendChild( Chat.ownActions( item , line , {
         save: async function ( seq , text ) { Global.update( await Api.editGlobalChat( seq , text ) ); },
         remove: async function ( seq ) { Global.update( await Api.deleteGlobalChat( seq ) ); },

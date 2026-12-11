@@ -14,8 +14,8 @@ const Settings = {
     Dom.get( "logout-button" ).addEventListener( "click" , this.onLogout.bind( this ) );
     Dom.get( "device-link-button" ).addEventListener( "click" , this.onDeviceLink.bind( this ) );
     // Anyone may delete their own account -- except the owner, whom the
-    // server keeps (see models/superadmin.go), so they are not offered it.
-    Dom.show( Dom.get( "delete-me-row" ) , !me.owner && me.auth !== "api_key" );
+    // server keeps (DeleteMyAccount), so they are not offered it.
+    Dom.show( Dom.get( "delete-me-row" ) , !me.is_owner && me.kind !== "owner" && me.auth !== "api_key" );
     Dom.get( "delete-me-button" ).addEventListener( "click" , function () { Sheet.open( "sheet-confirm-delete-me" ); } );
     Dom.get( "delete-me-confirm" ).addEventListener( "click" , this.onDeleteMe.bind( this ) );
     Dom.get( "device-link-copy" ).addEventListener( "click" , function () {
@@ -56,11 +56,12 @@ const Settings = {
   },
 
   // The pages this account may open: Invites for anyone who may invite;
-  // Admin (players, game settings, everyone's API keys) for the owner alone.
+  // Admin (players, game settings, everyone's API keys) for whoever runs
+  // the games: the owner or an instance admin (game_admin).
   parts() {
     const parts = [ "account" , "play" ];
     if ( this.me.can_invite ) parts.push( "invites" );
-    if ( this.me.owner ) parts.push( "admin" );
+    if ( this.me.game_admin ) parts.push( "admin" );
     return parts;
   },
 
@@ -92,9 +93,9 @@ const Settings = {
     await Portal.init( this.me );
     if ( this.me.can_invite ) Links.initSignupLinks( this.me );
 
-    // The Players card and the app-wide game settings are the owner's
-    // alone, not every admin's.
-    if ( !this.me.owner ) return;
+    // The Players card and the game settings are the owner's and the
+    // instance admins', not every admin's.
+    if ( !this.me.game_admin ) return;
     Dom.show( Dom.get( "admin-panel" ) , true );
     Links.initGameSettings();
     Dom.get( "create-user-form" ).addEventListener( "submit" , this.onCreateUser.bind( this ) );
@@ -110,7 +111,7 @@ const Settings = {
   leave() {},
 
   renderWho() {
-    const roleKey = this.me.role === "admin" ? "account.role_admin" : "account.role_user";
+    const roleKey = this.me.role === "admin" || this.me.role === "instance_admin" ? "account.role_" + this.me.role : "account.role_user";
     Dom.text( Dom.get( "who-am-i" ) , I18n.format( "account.signed_in_as" , { name: this.me.display_name , role: I18n.get( roleKey ) } ) );
     Nav.renderUser();
   },
@@ -225,6 +226,19 @@ const Settings = {
     Dom.show( Dom.get( "login-link-box" ) , true );
   },
 
+  // The ladder, as the server keeps it: nobody acts on the owner; only the
+  // owner on an instance admin; an instance admin or the owner on an admin;
+  // any of them on a player. The server checks again; this only decides
+  // what is offered.
+  mayManage( user ) {
+    const me = this.me;
+    if ( user.owner ) return false;
+    if ( me.is_owner ) return true;
+    if ( user.role === "instance_admin" ) return false;
+    if ( user.role === "admin" ) return me.account_role === "instance_admin";
+    return true;
+  },
+
   async refreshUsers() {
     const body = Dom.get( "users-table" ).querySelector( "tbody" );
     let users = [];
@@ -237,6 +251,8 @@ const Settings = {
 
     Dom.clear( body );
     users.forEach( function ( user ) {
+      const managed = Settings.mayManage( user );
+      const isAdmin = user.role === "admin" || user.role === "instance_admin";
       const statusKey = user.disabled ? "admin.status_disabled" : "admin.status_active";
       const action = function ( textKey , run ) {
         return Dom.el( "button" , {
@@ -265,8 +281,8 @@ const Settings = {
           }
         } },
       } );
-      inviteSwitch.checked = user.role === "admin" || user.can_invite === true;
-      inviteSwitch.disabled = user.role === "admin";
+      inviteSwitch.checked = isAdmin || user.can_invite === true;
+      inviteSwitch.disabled = isAdmin || !managed;
 
       // Hints are per person, admins included: an admin may want them off.
       const hintSwitch = Dom.el( "input" , {
@@ -281,6 +297,7 @@ const Settings = {
         } },
       } );
       hintSwitch.checked = user.can_hint === true;
+      hintSwitch.disabled = !managed;
 
       // Undo / redo, at the tables they sit at. Admins can always, so for
       // an admin it is shown on and disabled, like Can invite.
@@ -295,8 +312,8 @@ const Settings = {
           }
         } },
       } );
-      undoSwitch.checked = user.role === "admin" || user.can_undo === true;
-      undoSwitch.disabled = user.role === "admin";
+      undoSwitch.checked = isAdmin || user.can_undo === true;
+      undoSwitch.disabled = isAdmin || !managed;
 
       // Reshuffle a hand before bidding on it. Admins can always.
       const reshuffleSwitch = Dom.el( "input" , {
@@ -310,17 +327,18 @@ const Settings = {
           }
         } },
       } );
-      reshuffleSwitch.checked = user.role === "admin" || user.can_reshuffle === true;
-      reshuffleSwitch.disabled = user.role === "admin";
+      reshuffleSwitch.checked = isAdmin || user.can_reshuffle === true;
+      reshuffleSwitch.disabled = isAdmin || !managed;
 
       const avatar = Dom.el( "span" , { class: "avatar avatar-small" , attrs: { "aria-hidden": "true" } } );
       Art.avatar( avatar , user );
 
-      // Any admin may promote or demote anyone, themselves included --
-      // except the superadmin, who always stays an admin.
+      // The roles on offer: instance admin is the owner's to give.
+      const roles = [ "user" , "admin" ];
+      if ( Settings.me.is_owner || user.role === "instance_admin" ) roles.push( "instance_admin" );
       const roleSelect = Dom.el( "select" , {
         attrs: { "aria-label": I18n.format( "admin.role_label" , { name: user.display_name } ) },
-        children: [ "user" , "admin" ].map( function ( role ) {
+        children: roles.map( function ( role ) {
           return Dom.el( "option" , { text: I18n.get( "admin.role_" + role ) , attrs: { value: role } } );
         } ),
         on: { change: async function ( event ) {
@@ -334,21 +352,21 @@ const Settings = {
           }
           // Demoting yourself: start over as a player, without the admin
           // screens this page has already drawn.
-          if ( user.id === Settings.me.id && role !== "admin" ) {
+          if ( user.id === Settings.me.id ) {
             window.location.reload();
             return;
           }
-          Toast.show( I18n.format( role === "admin" ? "admin.promoted" : "admin.demoted" , { name: user.display_name } ) );
+          Toast.show( I18n.format( role === "user" ? "admin.demoted" : "admin.promoted" , { name: user.display_name } ) );
           await Settings.refreshUsers();
         } },
       } );
       roleSelect.value = user.role;
       // A service account (ProjectPortal's) is an admin, always, like the
-      // superadmin: the server refuses to change it.
-      roleSelect.disabled = user.superadmin === true || user.kind === "service";
+      // owner: the server refuses to change it.
+      roleSelect.disabled = !managed || user.kind === "service";
       const roleCell = [ roleSelect ];
       // Only the owner sees which account is the owner.
-      if ( user.superadmin && Settings.me.owner ) roleCell.push( Dom.el( "span" , { class: "chip owner-chip" , text: I18n.get( "admin.superadmin_tag" ) , attrs: { title: I18n.get( "admin.superadmin_help" ) } } ) );
+      if ( user.owner ) roleCell.push( Dom.el( "span" , { class: "chip owner-chip" , text: I18n.get( "admin.superadmin_tag" ) , attrs: { title: I18n.get( "admin.superadmin_help" ) } } ) );
       if ( user.kind === "service" ) roleCell.push( Dom.el( "span" , { class: "chip owner-chip" , text: I18n.get( "admin.service_badge" ) , attrs: { title: I18n.get( "admin.service_help" ) } } ) );
 
       // Built with createElement + textContent, never an HTML string: a
@@ -364,25 +382,25 @@ const Settings = {
         Dom.el( "td" , { children: [ reshuffleSwitch ] } ),
         Dom.el( "td" , { children: [
           Dom.el( "div" , { class: "row-actions" , children: [
-            action( "admin.reissue_button" , async function () {
+            !managed && user.id !== Settings.me.id ? null : action( "admin.reissue_button" , async function () {
               const issued = await Api.reissueLogin( user.id );
               Settings.showLoginLink( issued.login_path );
             } ),
-            action( "admin.edit_button" , async function () { await Settings.openEditUser( user ); } ),
+            !managed && user.id !== Settings.me.id ? null : action( "admin.edit_button" , async function () { await Settings.openEditUser( user ); } ),
             // For "someone else may have this account's credentials": ends
             // every session, unused login link and API key, and leaves the
             // account enabled. Not on your own row -- the server refuses
             // that, since it would sign you out with no way back in.
-            user.id === Settings.me.id ? null : Dom.el( "button" , {
+            user.id === Settings.me.id || !managed ? null : Dom.el( "button" , {
               class: "secondary small",
               text: I18n.get( "admin.revoke_button" ),
               on: { click: function () { Settings.confirmRevokeUser( user ); } },
             } ),
-            user.superadmin && !user.disabled ? null : action( user.disabled ? "admin.enable_button" : "admin.disable_button" , async function () {
+            !managed ? null : action( user.disabled ? "admin.enable_button" : "admin.disable_button" , async function () {
               await Api.setDisabled( user.id , !user.disabled );
               await Settings.refreshUsers();
             } ),
-            user.id === Settings.me.id || user.superadmin ? null : Dom.el( "button" , {
+            user.id === Settings.me.id || !managed ? null : Dom.el( "button" , {
               class: "secondary small danger-text",
               text: I18n.get( "admin.delete_button" ),
               on: { click: function () { Settings.confirmDeleteUser( user ); } },
@@ -462,7 +480,7 @@ const Settings = {
       await Api.revokeAccess( user.id );
       Sheet.close();
       Toast.show( I18n.format( "admin.revoked" , { name: user.display_name } ) );
-      if ( Keys.me && Keys.me.api_keys_enabled !== false && Keys.me.owner ) await Keys.refreshAll();
+      if ( Keys.me && Keys.me.api_keys_enabled !== false && Keys.me.game_admin ) await Keys.refreshAll();
     } catch ( error ) {
       Toast.error( error );
     }

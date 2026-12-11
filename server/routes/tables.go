@@ -113,7 +113,7 @@ func ( handlers *Handlers ) tableResult( c fiber.Ctx , id string , action_err er
 		err = handlers.tableError( c , action_err )
 		return
 	}
-	view , view_err := handlers.Hub.View( id , viewerFrom( c ) , viewOptions( c ) )
+	view , view_err := handlers.hub( c ).View( id , viewerFrom( c ) , viewOptions( c ) )
 	if view_err != nil {
 		err = handlers.tableError( c , view_err )
 		return
@@ -129,7 +129,7 @@ func ( handlers *Handlers ) tableResult( c fiber.Ctx , id string , action_err er
 func ( handlers *Handlers ) tableError( c fiber.Ctx , action_err error ) ( err error ) {
 	code , ok := tables.IsUserError( action_err )
 	if ok == false {
-		err = serverError( c )
+		err = serverError( c , nil )
 		return
 	}
 	status := fiber.StatusBadRequest
@@ -163,7 +163,7 @@ func ( handlers *Handlers ) decode( c fiber.Ctx , body any , csrf func() string 
 // @route("GET /api/tables", summary="List tables", tag="Tables",
 // )
 func ( handlers *Handlers ) ListTables( c fiber.Ctx , in *apidoc.None ) ( err error ) {
-	err = c.JSON( handlers.Hub.List( security.UserFrom( c ) ) )
+	err = c.JSON( handlers.hub( c ).List( security.UserFrom( c ) ) )
 	return
 }
 
@@ -180,13 +180,13 @@ func ( handlers *Handlers ) CreateTable( c fiber.Ctx , in *createTableIn ) ( err
 		return
 	}
 	user := security.UserFrom( c )
-	id , create_err := handlers.Hub.Create( user , body.Name , body.Options.game() )
+	id , create_err := handlers.hub( c ).Create( user , body.Name , body.Options.game() )
 	if create_err != nil {
 		err = handlers.tableError( c , create_err )
 		return
 	}
 	if body.TrickPauseMS != 0 {
-		if pause_err := handlers.Hub.SetTrickPause( id , user , body.TrickPauseMS ); pause_err != nil {
+		if pause_err := handlers.hub( c ).SetTrickPause( id , user , body.TrickPauseMS ); pause_err != nil {
 			err = handlers.tableError( c , pause_err )
 			return
 		}
@@ -208,7 +208,7 @@ func ( handlers *Handlers ) GetTable( c fiber.Ctx , in *getTableIn ) ( err error
 func ( handlers *Handlers ) SitAtTable( c fiber.Ctx , in *sitAtTableIn ) ( err error ) {
 	body := in.seatRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Sit( id , security.UserFrom( c ) , body.Seat ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Sit( id , security.UserFrom( c ) , body.Seat ) )
 	return
 }
 
@@ -216,7 +216,7 @@ func ( handlers *Handlers ) SitAtTable( c fiber.Ctx , in *sitAtTableIn ) ( err e
 // )
 func ( handlers *Handlers ) LeaveTable( c fiber.Ctx , in *leaveTableIn ) ( err error ) {
 	id := c.Params( "table_id" )
-	if leave_err := handlers.Hub.Leave( id , security.UserFrom( c ) ); leave_err != nil {
+	if leave_err := handlers.hub( c ).Leave( id , security.UserFrom( c ) ); leave_err != nil {
 		err = handlers.tableError( c , leave_err )
 		return
 	}
@@ -233,15 +233,15 @@ func ( handlers *Handlers ) AddBot( c fiber.Ctx , in *addBotIn ) ( err error ) {
 	id , user := c.Params( "table_id" ) , security.UserFrom( c )
 	// Every bot gets a random name, emoji and color. Where the names come
 	// from is the owner's choice in Game settings (see randomBotNames).
-	look := tables.BotLook{ Names: handlers.randomBotNames() , Icons: models.BotIcons }
-	err = handlers.tableResult( c , id , handlers.Hub.AddBotLooking( id , user , body.Seat , body.Level , look ) )
+	look := tables.BotLook{ Names: handlers.randomBotNames( c ) , Icons: models.BotIcons }
+	err = handlers.tableResult( c , id , handlers.hub( c ).AddBotLooking( id , user , body.Seat , body.Level , look ) )
 	return
 }
 
 // usingFileBotNames says the owner chose the names file in Game settings and
 // it loaded.
-func ( handlers *Handlers ) usingFileBotNames() ( ok bool ) {
-	ok = handlers.Hub.Settings().BotNames == models.BotNamesFile && len( handlers.FileBotNames ) > 0
+func ( handlers *Handlers ) usingFileBotNames( c fiber.Ctx ) ( ok bool ) {
+	ok = handlers.hub( c ).Settings().BotNames == models.BotNamesFile && len( handlers.FileBotNames ) > 0
 	return
 }
 
@@ -249,9 +249,9 @@ func ( handlers *Handlers ) usingFileBotNames() ( ok bool ) {
 // most popular names in the names file when the owner chose it in Game
 // settings (and it loaded), else bots.random_names in language.yaml,
 // separated by commas.
-func ( handlers *Handlers ) randomBotNames() ( names []string ) {
-	if handlers.usingFileBotNames() {
-		names = botnames.Top( handlers.FileBotNames , handlers.Hub.Settings().BotNamesTop )
+func ( handlers *Handlers ) randomBotNames( c fiber.Ctx ) ( names []string ) {
+	if handlers.usingFileBotNames( c ) {
+		names = botnames.Top( handlers.FileBotNames , handlers.hub( c ).Settings().BotNamesTop )
 		return
 	}
 	for _ , name := range strings.Split( handlers.Language.Get( "bots.random_names" ) , "," ) {
@@ -268,7 +268,7 @@ func ( handlers *Handlers ) randomBotNames() ( names []string ) {
 func ( handlers *Handlers ) SetSeatBotLevel( c fiber.Ctx , in *setSeatBotLevelIn ) ( err error ) {
 	body := in.addBotRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.SetBotLevel( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat , body.Level ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).SetBotLevel( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat , body.Level ) )
 	return
 }
 
@@ -277,7 +277,7 @@ func ( handlers *Handlers ) SetSeatBotLevel( c fiber.Ctx , in *setSeatBotLevelIn
 func ( handlers *Handlers ) RemoveBot( c fiber.Ctx , in *removeBotIn ) ( err error ) {
 	body := in.seatRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.RemoveBot( id , security.UserFrom( c ) , body.Seat ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).RemoveBot( id , security.UserFrom( c ) , body.Seat ) )
 	return
 }
 
@@ -289,7 +289,7 @@ func ( handlers *Handlers ) RemoveBot( c fiber.Ctx , in *removeBotIn ) ( err err
 func ( handlers *Handlers ) RemovePlayer( c fiber.Ctx , in *removePlayerIn ) ( err error ) {
 	body := in.seatRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.RemovePlayer( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).RemovePlayer( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat ) )
 	return
 }
 
@@ -301,7 +301,7 @@ func ( handlers *Handlers ) RemovePlayer( c fiber.Ctx , in *removePlayerIn ) ( e
 func ( handlers *Handlers ) RenameSeat( c fiber.Ctx , in *renameSeatIn ) ( err error ) {
 	body := in.renameSeatRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.RenameSeat( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat , body.Name ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).RenameSeat( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat , body.Name ) )
 	return
 }
 
@@ -312,8 +312,8 @@ func ( handlers *Handlers ) RenameSeat( c fiber.Ctx , in *renameSeatIn ) ( err e
 func ( handlers *Handlers ) ShuffleSeatBot( c fiber.Ctx , in *shuffleSeatBotIn ) ( err error ) {
 	body := in.seatRequest
 	id := c.Params( "table_id" )
-	look := tables.BotLook{ Names: handlers.randomBotNames() , Icons: models.BotIcons }
-	err = handlers.tableResult( c , id , handlers.Hub.ShuffleBot( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat , look ) )
+	look := tables.BotLook{ Names: handlers.randomBotNames( c ) , Icons: models.BotIcons }
+	err = handlers.tableResult( c , id , handlers.hub( c ).ShuffleBot( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat , look ) )
 	return
 }
 
@@ -324,7 +324,7 @@ func ( handlers *Handlers ) ShuffleSeatBot( c fiber.Ctx , in *shuffleSeatBotIn )
 func ( handlers *Handlers ) UnshuffleSeatBot( c fiber.Ctx , in *unshuffleSeatBotIn ) ( err error ) {
 	body := in.seatRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.UnshuffleBot( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).UnshuffleBot( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat ) )
 	return
 }
 
@@ -342,7 +342,7 @@ type botLookRequest struct {
 func ( handlers *Handlers ) SetSeatBotLook( c fiber.Ctx , in *setSeatBotLookIn ) ( err error ) {
 	body := in.botLookRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.SetBotLook( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat , body.Icon , body.Color ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).SetBotLook( id , security.UserFrom( c ) , viewerFrom( c ).Admin , body.Seat , body.Icon , body.Color ) )
 	return
 }
 
@@ -353,7 +353,7 @@ func ( handlers *Handlers ) SetSeatBotLook( c fiber.Ctx , in *setSeatBotLookIn )
 func ( handlers *Handlers ) RequestTakeover( c fiber.Ctx , in *requestTakeoverIn ) ( err error ) {
 	body := in.seatRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.RequestSeat( id , security.UserFrom( c ) , body.Seat ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).RequestSeat( id , security.UserFrom( c ) , body.Seat ) )
 	return
 }
 
@@ -361,7 +361,7 @@ func ( handlers *Handlers ) RequestTakeover( c fiber.Ctx , in *requestTakeoverIn
 // )
 func ( handlers *Handlers ) CancelTakeover( c fiber.Ctx , in *cancelTakeoverIn ) ( err error ) {
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.CancelRequest( id , security.UserFrom( c ) ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).CancelRequest( id , security.UserFrom( c ) ) )
 	return
 }
 
@@ -373,7 +373,7 @@ func ( handlers *Handlers ) AnswerTakeover( c fiber.Ctx , in *answerTakeoverIn )
 	body := in.answerRequest
 	id := c.Params( "table_id" )
 	admin := viewerFrom( c ).Admin
-	err = handlers.tableResult( c , id , handlers.Hub.AnswerRequest( id , security.UserFrom( c ) , admin , body.UserID , body.Accept ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).AnswerRequest( id , security.UserFrom( c ) , admin , body.UserID , body.Accept ) )
 	return
 }
 
@@ -384,7 +384,7 @@ func ( handlers *Handlers ) AnswerTakeover( c fiber.Ctx , in *answerTakeoverIn )
 // )
 func ( handlers *Handlers ) RestartTable( c fiber.Ctx , in *restartTableIn ) ( err error ) {
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Restart( id , security.UserFrom( c ) , viewerFrom( c ).Admin ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Restart( id , security.UserFrom( c ) , viewerFrom( c ).Admin ) )
 	return
 }
 
@@ -394,7 +394,7 @@ func ( handlers *Handlers ) RestartTable( c fiber.Ctx , in *restartTableIn ) ( e
 // @route("POST /api/tables/{table_id}/delete", summary="Delete table", tag="Tables",
 // )
 func ( handlers *Handlers ) DeleteTable( c fiber.Ctx , in *deleteTableIn ) ( err error ) {
-	if delete_err := handlers.Hub.Delete( c.Params( "table_id" ) , security.UserFrom( c ) , viewerFrom( c ).Admin ); delete_err != nil {
+	if delete_err := handlers.hub( c ).Delete( c.Params( "table_id" ) , security.UserFrom( c ) , viewerFrom( c ).Admin ); delete_err != nil {
 		err = handlers.tableError( c , delete_err )
 		return
 	}
@@ -408,7 +408,7 @@ func ( handlers *Handlers ) DeleteTable( c fiber.Ctx , in *deleteTableIn ) ( err
 // @route("GET /api/tables/{table_id}/record", summary="Get record", tag="Tables",
 // )
 func ( handlers *Handlers ) GetRecord( c fiber.Ctx , in *getRecordIn ) ( err error ) {
-	record , record_err := handlers.Hub.Record( c.Params( "table_id" ) )
+	record , record_err := handlers.hub( c ).Record( c.Params( "table_id" ) )
 	if record_err != nil {
 		err = handlers.tableError( c , record_err )
 		return
@@ -438,7 +438,7 @@ func ( handlers *Handlers ) StartTable( c fiber.Ctx , in *startTableIn ) ( err e
 		if dealer < 0 { dealer = 4 }
 	}
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Start( id , security.UserFrom( c ) , dealer ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Start( id , security.UserFrom( c ) , dealer ) )
 	return
 }
 
@@ -447,7 +447,7 @@ func ( handlers *Handlers ) StartTable( c fiber.Ctx , in *startTableIn ) ( err e
 func ( handlers *Handlers ) ChatAtTable( c fiber.Ctx , in *chatAtTableIn ) ( err error ) {
 	body := in.chatRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.Chat( id , security.UserFrom( c ) , body.Text ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Chat( id , security.UserFrom( c ) , body.Text ) )
 	return
 }
 
@@ -464,7 +464,7 @@ func ( handlers *Handlers ) EditChatAtTable( c fiber.Ctx , in *editChatAtTableIn
 		return
 	}
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.EditChat( id , security.UserFrom( c ) , handlers.isOwner( c ) , seq , body.Text ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).EditChat( id , security.UserFrom( c ) , handlers.isOwner( c ) , seq , body.Text ) )
 	return
 }
 
@@ -477,7 +477,7 @@ func ( handlers *Handlers ) DeleteChatAtTable( c fiber.Ctx , in *deleteChatAtTab
 		return
 	}
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.Hub.DeleteChat( id , security.UserFrom( c ) , handlers.isOwner( c ) , seq ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).DeleteChat( id , security.UserFrom( c ) , handlers.isOwner( c ) , seq ) )
 	return
 }
 
@@ -503,22 +503,22 @@ func ( handlers *Handlers ) InviteToSeat( c fiber.Ctx , in *inviteToSeatIn ) ( e
 		return
 	}
 	id := c.Params( "table_id" )
-	if reserve_err := handlers.Hub.CanReserve( id , body.Seat ); reserve_err != nil {
+	if reserve_err := handlers.hub( c ).CanReserve( id , body.Seat ); reserve_err != nil {
 		err = handlers.tableError( c , reserve_err )
 		return
 	}
 
-	invitee , create_err := models.CreateUser( handlers.Store , body.DisplayName , models.RoleUser )
+	invitee , create_err := models.CreateUser( handlers.store( c ) , body.DisplayName , models.RoleUser )
 	if create_err != nil {
-		err = serverError( c )
+		err = serverError( c , nil )
 		return
 	}
-	credential , token_err := models.IssueLoginToken( handlers.Store , invitee.ID , handlers.Config.LoginTokenTTL )
+	credential , _ , token_err := models.IssueLoginLink( handlers.store( c ) , invitee.ID , models.LoginLinkOptions{ MaxUses: 1 , TTL: handlers.cfg().LoginTokenTTL } )
 	if token_err != nil {
-		err = serverError( c )
+		err = serverError( c , token_err )
 		return
 	}
-	if reserve_err := handlers.Hub.Reserve( id , body.Seat , invitee ); reserve_err != nil {
+	if reserve_err := handlers.hub( c ).Reserve( id , body.Seat , invitee ); reserve_err != nil {
 		// Someone took the seat in the instant between the check and now.
 		// The account and link still work; they just arrive without a seat.
 		err = handlers.tableError( c , reserve_err )
@@ -528,7 +528,7 @@ func ( handlers *Handlers ) InviteToSeat( c fiber.Ctx , in *inviteToSeatIn ) ( e
 	err = c.Status( fiber.StatusCreated ).JSON( fiber.Map{
 		"user_id":            invitee.ID,
 		"login_path":         "/login/" + credential,
-		"expires_in_seconds": int( handlers.Config.LoginTokenTTL.Seconds() ),
+		"expires_in_seconds": int( handlers.cfg().LoginTokenTTL.Seconds() ),
 	} )
 	return
 }
@@ -543,15 +543,15 @@ func ( handlers *Handlers ) AssignSeat( c fiber.Ctx , in *assignSeatIn ) ( err e
 	body := in.assignRequest
 	id := c.Params( "table_id" )
 	caller := security.UserFrom( c )
-	if caller.MayInvite() == false && viewerFrom( c ).Admin == false && handlers.Hub.IsHost( id , caller.ID ) == false {
+	if caller.MayInvite() == false && viewerFrom( c ).Admin == false && handlers.hub( c ).IsHost( id , caller.ID ) == false {
 		err = handlers.tableError( c , tables.ErrCannotInvite )
 		return
 	}
-	invitee , get_err := models.GetUser( handlers.Store , body.UserID )
+	invitee , get_err := models.GetUser( handlers.store( c ) , body.UserID )
 	if get_err != nil || invitee == nil || invitee.Disabled() {
 		err = badRequest( c , "no_such_user" )
 		return
 	}
-	err = handlers.tableResult( c , id , handlers.Hub.Reserve( id , body.Seat , invitee ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).Reserve( id , body.Seat , invitee ) )
 	return
 }

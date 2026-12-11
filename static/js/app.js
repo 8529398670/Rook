@@ -194,7 +194,7 @@ const App = {
     } else if ( match( "settings" ) ) {
       next = Settings;
       argument = match( "settings" );
-    } else if ( hash === "#/logs" && this.me && this.me.owner ) {
+    } else if ( hash === "#/logs" && this.me && this.me.game_admin ) {
       next = Logs;
     } else if ( hash === "#/appearance" ) {
       next = ThemeEditor;

@@ -26,9 +26,9 @@ func ( handlers *Handlers ) ListGames( c fiber.Ctx , in *apidoc.None ) ( err err
 	if limit_err != nil || limit <= 0 { limit = gamesPageDefault }
 	if limit > gamesPageMax { limit = gamesPageMax }
 
-	games , list_err := handlers.Hub.Games( offset , limit+1 )
+	games , list_err := handlers.hub( c ).Games( offset , limit+1 )
 	if list_err != nil {
-		err = serverError( c )
+		err = serverError( c , nil )
 		return
 	}
 	more := len( games ) > limit
@@ -40,7 +40,7 @@ func ( handlers *Handlers ) ListGames( c fiber.Ctx , in *apidoc.None ) ( err err
 // @route("GET /api/games/{game_id}", summary="Get game", tag="Games",
 // )
 func ( handlers *Handlers ) GetGame( c fiber.Ctx , in *getGameIn ) ( err error ) {
-	entry , get_err := handlers.Hub.Game( c.Params( "game_id" ) )
+	entry , get_err := handlers.hub( c ).Game( c.Params( "game_id" ) )
 	if get_err != nil {
 		err = handlers.tableError( c , get_err )
 		return
@@ -49,12 +49,12 @@ func ( handlers *Handlers ) GetGame( c fiber.Ctx , in *getGameIn ) ( err error )
 	return
 }
 
-// DeleteGame removes a game from the history. Registered behind RequireOwner.
+// DeleteGame removes a game from the history. Registered behind RequireInstanceAdmin: the owner or an instance admin.
 //
-// @route("POST /api/games/{game_id}/delete", summary="Delete game", tag="Games", use=[handlers.RequireOwner],
+// @route("POST /api/games/{game_id}/delete", summary="Delete game", tag="Games", role=ADMIN, use=[handlers.Guard.RequireInstanceAdmin],
 // )
 func ( handlers *Handlers ) DeleteGame( c fiber.Ctx , in *deleteGameIn ) ( err error ) {
-	if delete_err := handlers.Hub.DeleteGame( c.Params( "game_id" ) ); delete_err != nil {
+	if delete_err := handlers.hub( c ).DeleteGame( c.Params( "game_id" ) ); delete_err != nil {
 		err = handlers.tableError( c , delete_err )
 		return
 	}

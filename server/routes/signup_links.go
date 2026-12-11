@@ -12,8 +12,9 @@ import (
 	security "rook/server/security"
 )
 
-// Managing multi-use sign-up links (see models/signup_link.go; signing up
-// through one is signup.go). Anyone who may invite can make them, since a
+// Managing multi-use sign-up links: the template's invite links
+// (models/invite_link.go; signing up through one is join.go), which Rook lets
+// anyone who may invite make, not only admins. Anyone who may invite can make them, since a
 // sign-up link is the same power as inviting from an empty seat, just for
 // a group at once. Admins see and can switch off everyone's; anyone else
 // only their own.
@@ -38,7 +39,7 @@ func ( handlers *Handlers ) RequireInviter( c fiber.Ctx ) ( err error ) {
 	return
 }
 
-func ( handlers *Handlers ) signupLinkRow( link *models.SignupLink ) ( row fiber.Map ) {
+func ( handlers *Handlers ) signupLinkRow( c fiber.Ctx , link *models.InviteLink ) ( row fiber.Map ) {
 	row = fiber.Map{
 		"id":         link.ID,
 		"label":      link.Label,
@@ -50,10 +51,10 @@ func ( handlers *Handlers ) signupLinkRow( link *models.SignupLink ) ( row fiber
 		"revoked":    link.RevokedAt != nil,
 		"created_by": link.CreatedBy,
 	}
-	if creator , get_err := models.GetUser( handlers.Store , link.CreatedBy ); get_err == nil {
+	if creator , get_err := models.GetUser( handlers.store( c ) , link.CreatedBy ); get_err == nil {
 		row[ "created_by_name" ] = creator.DisplayName
 		// A link outlives its maker's permission only on paper: it stops
-		// working the moment they lose it (see LoadSignupLink).
+		// working the moment they lose it (see inviteLinkUsable).
 		if creator.Disabled() || creator.MayInvite() == false { row[ "live" ] = false }
 	} else {
 		row[ "live" ] = false
@@ -65,20 +66,15 @@ func ( handlers *Handlers ) signupLinkRow( link *models.SignupLink ) ( row fiber
 // )
 func ( handlers *Handlers ) ListSignupLinks( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	user := security.UserFrom( c )
-	var links []*models.SignupLink
-	var list_err error
-	if user.IsAdmin() {
-		links , list_err = models.ListSignupLinks( handlers.Store )
-	} else {
-		links , list_err = models.ListSignupLinksBy( handlers.Store , user.ID )
-	}
+	links , list_err := models.ListInviteLinks( handlers.store( c ) )
 	if list_err != nil {
-		err = serverError( c )
+		err = serverError( c , list_err )
 		return
 	}
 	rows := []fiber.Map{}
 	for _ , link := range links {
-		rows = append( rows , handlers.signupLinkRow( link ) )
+		if link.Deleted() || ( user.IsAdmin() == false && link.CreatedBy != user.ID ) { continue }
+		rows = append( rows , handlers.signupLinkRow( c , link ) )
 	}
 	err = c.JSON( rows )
 	return
@@ -96,12 +92,12 @@ func ( handlers *Handlers ) CreateSignupLink( c fiber.Ctx , in *createSignupLink
 		err = badRequest( c , "bad_signup_link" )
 		return
 	}
-	credential , link , issue_err := models.IssueSignupLink( handlers.Store , label , body.MaxUses , time.Duration( body.Days )*24*time.Hour , security.UserFrom( c ).ID )
+	credential , link , issue_err := models.IssueInviteLink( handlers.store( c ) , label , body.MaxUses , time.Duration( body.Days )*24*time.Hour , security.UserFrom( c ).ID , "" )
 	if issue_err != nil {
-		err = serverError( c )
+		err = serverError( c , issue_err )
 		return
 	}
-	row := handlers.signupLinkRow( link )
+	row := handlers.signupLinkRow( c , link )
 	row[ "credential" ] = credential
 	err = c.Status( fiber.StatusCreated ).JSON( row )
 	return
@@ -114,12 +110,12 @@ func ( handlers *Handlers ) CreateSignupLink( c fiber.Ctx , in *createSignupLink
 // )
 func ( handlers *Handlers ) RevokeSignupLink( c fiber.Ctx , in *revokeSignupLinkIn ) ( err error ) {
 	user := security.UserFrom( c )
-	link , get_err := models.GetSignupLink( handlers.Store , c.Params( "link_id" ) )
-	if get_err != nil || ( user.IsAdmin() == false && link.CreatedBy != user.ID ) {
+	link , get_err := models.GetInviteLink( handlers.store( c ) , c.Params( "link_id" ) )
+	if get_err != nil || link.Deleted() || ( user.IsAdmin() == false && link.CreatedBy != user.ID ) {
 		err = notFound( c , "no such link" )
 		return
 	}
-	if models.RevokeSignupLink( handlers.Store , link.ID ) != nil {
+	if models.RevokeInviteLink( handlers.store( c ) , link.ID ) != nil {
 		err = notFound( c , "no such link" )
 		return
 	}
@@ -128,18 +124,18 @@ func ( handlers *Handlers ) RevokeSignupLink( c fiber.Ctx , in *revokeSignupLink
 }
 
 // DeleteSignupLink removes anyone's link, live or dead, so it drops off the
-// list. The owner only (RequireOwner on the route).
+// list. Admins only.
 //
-// @route("POST /api/signup-links/{link_id}/delete", summary="Delete signup link", tag="Sign-up links", access=SESSION_ONLY, use=[handlers.RequireOwner],
+// @route("POST /api/signup-links/{link_id}/delete", summary="Delete signup link", tag="Sign-up links", role=ADMIN, access=SESSION_ONLY,
 // )
 func ( handlers *Handlers ) DeleteSignupLink( c fiber.Ctx , in *deleteSignupLinkIn ) ( err error ) {
-	link , get_err := models.GetSignupLink( handlers.Store , c.Params( "link_id" ) )
-	if get_err != nil {
+	link , get_err := models.GetInviteLink( handlers.store( c ) , c.Params( "link_id" ) )
+	if get_err != nil || link.Deleted() {
 		err = notFound( c , "no such link" )
 		return
 	}
-	if models.DeleteSignupLink( handlers.Store , link.ID ) != nil {
-		err = serverError( c )
+	if models.DeleteInviteLink( handlers.store( c ) , link.ID , security.UserFrom( c ).ID ) != nil {
+		err = serverError( c , nil )
 		return
 	}
 	err = c.JSON( fiber.Map{ "ok": true } )

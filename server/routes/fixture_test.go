@@ -3,8 +3,9 @@ package routes
 import (
 	json "encoding/json"
 	io "io"
+	os "os"
 	http "net/http"
-	strconv "strconv"
+	filepath "path/filepath"
 	strings "strings"
 	testing "testing"
 	fstest "testing/fstest"
@@ -14,29 +15,52 @@ import (
 
 	config "rook/server/config"
 	db "rook/server/db"
-	language "rook/server/language"
-	logs "rook/server/logs"
+	encryption "rook/server/encryption"
+	instances "rook/server/instances"
 	models "rook/server/models"
 	security "rook/server/security"
 	static "rook/server/static"
-	tables "rook/server/tables"
 )
 
-// The template's shared test fixture, as Rook builds its app: what the
-// portal contract tests (portal_conformance_test.go, portal_test.go,
-// key_rotation_test.go, error_codes_test.go, actor_audit_test.go) drive the
-// routes with. The owner is Rook's superadmin, the first admin made, so it
-// is made first and recorded at once.
+// TestMain runs this package's tests with a cheap bcrypt: they redeem
+// hundreds of login links, and at the real cost that alone takes minutes.
+// encryption's own tests keep the real cost.
+func TestMain( m *testing.M ) {
+	encryption.UseCheapBcryptForTests()
+	os.Exit( m.Run() )
+}
+
+// What the tests in this package share: an app wired through the real routes,
+// and a browser to drive it with. Anything one feature's tests alone use stays
+// in that feature's test file, since a project can leave the feature out.
 
 type authFixture struct {
-	app      *fiber.App
-	store    *db.Store
-	cfg      *config.Config
-	owner    *models.User
-	alice    *models.User
+	app   *fiber.App
+	store *db.Store
+	cfg   *config.Config
+	owner *models.User
+	alice *models.User
 	handlers *Handlers
-	// userKey is an ordinary user's key (alice's).
-	userKey string
+}
+
+// testInstance opens a server for a test the way main.go does: control.db and
+// one instance, whose database is store and whose owner seat is owner.
+// AppDir is the test's own folder when cfg does not name one.
+func testInstance( t *testing.T , cfg *config.Config ) ( manager *instances.Manager , store *db.Store , owner *models.User ) {
+	t.Helper()
+	if cfg.AppDir == "" { cfg.AppDir = filepath.Dir( cfg.DatabasePath ) }
+	manager , err := instances.Open( cfg )
+	if err != nil { t.Fatal( err ) }
+	t.Cleanup( func() { manager.Close() } )
+	instance , err := manager.Create( "Test" )
+	if err != nil { t.Fatal( err ) }
+	store , release , err := manager.Acquire( instance.IID )
+	if err != nil { t.Fatal( err ) }
+	t.Cleanup( release )
+	owner_id , err := models.OwnerID( store )
+	if err != nil { t.Fatal( err ) }
+	if owner , err = models.GetUser( store , owner_id ); err != nil { t.Fatal( err ) }
+	return
 }
 
 // browser is one cookie jar.
@@ -47,43 +71,26 @@ type browser struct {
 
 func newAuthFixture( t *testing.T ) ( fixture *authFixture ) {
 	t.Helper()
-	cfg , err := config.ForTest( t.TempDir() )
-	if err != nil { t.Fatal( err ) }
-	cfg.APIKeysEnabled = true
-	cfg.SessionTTL = time.Hour
-	store , err := db.Open( cfg )
-	if err != nil { t.Fatal( err ) }
-	t.Cleanup( func() { store.Close() } )
-	hub , err := tables.New( store , cfg )
-	if err != nil { t.Fatal( err ) }
-	t.Cleanup( hub.Close )
+	cfg := &config.Config{
+		ProjectName:      "Test",
+		DatabasePath:     filepath.Join( t.TempDir() , "test.db" ),
+		SecretKey:        strings.Repeat( "ab" , 32 ),
+		CookieName:       "session",
+		APIKeysEnabled:   true,
+		TwoFactorEnabled: true,
+		InviteLinksEnabled: true,
+		SessionTTL:       time.Hour,
+	}
+	manager , store , owner := testInstance( t , cfg )
+	alice , _ := models.CreateUser( store , "Alice" , models.RoleUser )
 
-	owner , err := models.CreateUser( store , "Owner" , models.RoleAdmin )
-	if err != nil { t.Fatal( err ) }
-	if models.IsSuperAdmin( store , owner.ID ) == false { t.Fatal( "the first admin is not the superadmin" ) }
-	alice , err := models.CreateUser( store , "Alice" , models.RoleUser )
-	if err != nil { t.Fatal( err ) }
-	user_key , _ , err := models.IssueAPIKey( store , alice.ID , "script" , models.RoleUser , time.Hour )
-	if err != nil { t.Fatal( err ) }
-
-	lang , err := language.Parse( []byte( "app:\n  title: \"Test\"\n" ) )
-	if err != nil { t.Fatal( err ) }
-	static_server , err := static.New( fstest.MapFS{ "index.html": { Data: []byte( "index" ) } } )
-	if err != nil { t.Fatal( err ) }
-	handlers := New( store , cfg , security.New( store , cfg ) , lang , static_server , hub )
-	// The activity log on, as in a real install, so its routes are there.
-	logger := logs.New( config.LogsConfig{ Enabled: true , Dir: t.TempDir() , RetentionDays: 7 , MaxTotalBytes: 1 << 20 , MaxFileBytes: 1 << 20 } , cfg.SecretKey , false )
-	logger.Start()
-	t.Cleanup( logger.Close )
-	handlers.Logs = logger
+	static_server , _ := static.New( fstest.MapFS{ "index.html": { Data: []byte( "index" ) } } )
+	settings := config.NewStaticHolder( cfg )
+	handlers := New( manager , settings , security.New( manager , settings ) , nil , static_server , "test" )
 	app := fiber.New()
+	app.Use( checkReplies( t ) )
 	handlers.Register( app )
-	fixture = &authFixture{ app: app , store: store , cfg: cfg , owner: owner , alice: alice , handlers: handlers , userKey: user_key }
-	return
-}
-
-func idText( id uint64 ) ( result string ) {
-	result = strconv.FormatUint( id , 10 )
+	fixture = &authFixture{ app: app , store: store , cfg: cfg , owner: owner , alice: alice , handlers: handlers }
 	return
 }
 
@@ -132,6 +139,13 @@ func ( client *browser ) csrf( t *testing.T ) ( token string ) {
 	return
 }
 
+func ( client *browser ) signedIn( t *testing.T ) ( result bool ) {
+	t.Helper()
+	status , _ := client.do( t , http.MethodGet , "/api/me" , nil )
+	result = status == 200
+	return
+}
+
 // withKey calls a route the way a script does: an API key in the
 // Authorization header, no cookie and no csrf token.
 func ( fixture *authFixture ) withKey( t *testing.T , key string , method string , path string , body fiber.Map ) ( status int , reply map[ string ]any ) {
@@ -148,25 +162,8 @@ func ( fixture *authFixture ) withKey( t *testing.T , key string , method string
 	return
 }
 
-func ( fixture *authFixture ) signIn( t *testing.T , user_id uint64 ) ( client *browser ) {
-	t.Helper()
-	credential , err := models.IssueLoginToken( fixture.store , user_id , time.Hour )
-	if err != nil { t.Fatal( err ) }
-	client = fixture.browser()
-	if status , reply := client.post( t , "/api/login" , fiber.Map{ "credential": credential } ); status != 200 {
-		t.Fatalf( "login link: %d %v" , status , reply )
-	}
-	return
-}
-
-func ( client *browser ) signedIn( t *testing.T ) ( result bool ) {
-	t.Helper()
-	status , _ := client.do( t , http.MethodGet , "/api/me" , nil )
-	result = status == 200
-	return
-}
-
-// loginWith redeems a login path in a fresh browser and says whether it worked.
+// loginWith signs a new browser in through a login path a route handed back,
+// reporting whether it worked.
 func ( fixture *authFixture ) loginWith( t *testing.T , login_path string ) ( worked bool ) {
 	t.Helper()
 	status , _ := fixture.browser().post( t , "/api/login" , fiber.Map{ "credential": strings.TrimPrefix( login_path , "/login/" ) } )
@@ -174,20 +171,64 @@ func ( fixture *authFixture ) loginWith( t *testing.T , login_path string ) ( wo
 	return
 }
 
-// monitored is authFixture with the activity log on, writing to logDir.
-type monitored struct {
-	*authFixture
-	logDir string
-	logger *logs.Logger
+func ( fixture *authFixture ) link( t *testing.T , user_id uint64 ) ( credential string ) {
+	t.Helper()
+	credential , err := models.IssueLoginToken( fixture.store , user_id , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	return
 }
 
-func newMonitored( t *testing.T , logging bool ) ( fixture *monitored ) {
+func ( fixture *authFixture ) signIn( t *testing.T , user_id uint64 ) ( client *browser ) {
 	t.Helper()
-	base := newAuthFixture( t )
-	dir := t.TempDir()
-	logger := logs.New( config.LogsConfig{ Enabled: logging , Dir: dir , RetentionDays: 7 , MaxTotalBytes: 1 << 20 , MaxFileBytes: 1 << 20 } , base.cfg.SecretKey , false )
-	logger.Start()
-	base.handlers.Logs = logger
-	fixture = &monitored{ authFixture: base , logDir: dir , logger: logger }
+	client = fixture.browser()
+	if status , reply := client.post( t , "/api/login" , fiber.Map{ "credential": fixture.link( t , user_id ) } ); status != 200 {
+		t.Fatalf( "login link: %d %v" , status , reply )
+	}
+	return
+}
+
+func sessionCookie( t *testing.T , store *db.Store , cfg *config.Config , user_id uint64 ) ( cookie string ) {
+	t.Helper()
+	login , err := models.IssueLoginToken( store , user_id , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	signed , err := models.RedeemLoginToken( store , login , models.SignInRules{ SessionTTL: time.Hour } )
+	if err != nil { t.Fatal( err ) }
+	sealed , _ := encryption.ChaChaEncryptString( encryption.SubKey( cfg.SecretKey , encryption.PurposeCookie ) , signed.SessionCredential )
+	cookie = cfg.SessionCookieName() + "=" + sealed
+	return
+}
+
+
+func codeFor( t *testing.T , secret string , offset int64 ) ( code string ) {
+	t.Helper()
+	code , err := encryption.TOTPCode( secret , uint64( time.Now().Unix()/encryption.TOTPPeriodSeconds+offset ) )
+	if err != nil { t.Fatal( err ) }
+	return
+}
+
+func ( client *browser ) enrol( t *testing.T ) ( secret string , recovery []string ) {
+	t.Helper()
+	token := client.csrf( t )
+	_ , started := client.post( t , "/api/account/two-factor/start" , fiber.Map{ "csrf_token": token } )
+	secret = started[ "secret" ].( string )
+	status , reply := client.post( t , "/api/account/two-factor/confirm" , fiber.Map{ "code": codeFor( t , secret , 0 ) , "csrf_token": token } )
+	if status != 200 { t.Fatalf( "confirm: %d %v" , status , reply ) }
+	for _ , code := range reply[ "recovery_codes" ].( []any ) {
+		recovery = append( recovery , code.( string ) )
+	}
+	return
+}
+
+func ( fixture *authFixture ) challenge( t *testing.T , user_id uint64 ) ( challenge string ) {
+	t.Helper()
+	_ , reply := fixture.browser().post( t , "/api/login" , fiber.Map{ "credential": fixture.link( t , user_id ) } )
+	challenge , ok := reply[ "challenge" ].( string )
+	if ok == false { t.Fatalf( "a login link did not ask for a code: %v" , reply ) }
+	return
+}
+
+func ( fixture *authFixture ) finish( t *testing.T , challenge string , code string ) ( status int , reply map[ string ]any ) {
+	t.Helper()
+	status , reply = fixture.browser().post( t , "/api/login/two-factor" , fiber.Map{ "challenge": challenge , "code": code } )
 	return
 }

@@ -11,8 +11,12 @@
 package security
 
 import (
+	base64 "encoding/base64"
+	hex "encoding/hex"
 	errors "errors"
+	strconv "strconv"
 	strings "strings"
+	sync "sync"
 	time "time"
 
 	fiber "github.com/gofiber/fiber/v3"
@@ -21,6 +25,7 @@ import (
 	config "rook/server/config"
 	db "rook/server/db"
 	encryption "rook/server/encryption"
+	instances "rook/server/instances"
 	logs "rook/server/logs"
 	models "rook/server/models"
 )
@@ -29,7 +34,23 @@ import (
 // stashed on the request by accident.
 type contextKey string
 
-const keyActor contextKey = "current_actor"
+const (
+	keyActor contextKey = "current_actor"
+	// keyBinding is the scope and database a request is bound to: the one
+	// database its handlers may read (spec INST-7).
+	keyBinding contextKey = "binding"
+	// keyOffline marks a request whose credential names an instance being
+	// restored (spec INST-38).
+	keyOffline contextKey = "instance_offline"
+)
+
+// binding is what a request is bound to. releases give back the instance
+// databases it borrowed, when the request is done.
+type binding struct {
+	scope    string
+	store    *db.Store
+	releases []func()
+}
 
 // Auth method names, as reported by /api/me. Worth exposing so a client can
 // tell a browser session from a key without guessing.
@@ -51,7 +72,7 @@ type Actor struct {
 }
 
 func ( actor *Actor ) IsAdmin() ( result bool ) {
-	result = actor.Role == models.RoleAdmin
+	result = models.IsAdminRole( actor.Role )
 	return
 }
 
@@ -100,19 +121,254 @@ func ( actor *Actor ) Method() ( result string ) {
 }
 
 type Guard struct {
-	Store  *db.Store
-	Config *config.Config
+	// Instances is control.db and every instance's database. A request gets
+	// exactly one of them, the one its credential names (Bind).
+	Instances *instances.Manager
+	// Settings is the running configuration. Cookie lifetime and the
+	// Secure flag, and whether API keys are believed, can change while the
+	// server runs, so they are read from it per request.
+	Settings *config.Holder
+	// budgets count each instance's requests this minute, for its
+	// requests_per_minute (spec INST-32).
+	budgets_lock sync.Mutex
+	budgets      map[string]*budget
 }
 
-func New( store *db.Store , cfg *config.Config ) ( guard *Guard ) {
-	guard = &Guard{ Store: store , Config: cfg }
+// budget is one instance's count for the minute that began at start.
+type budget struct {
+	start time.Time
+	count int
+}
+
+func New( manager *instances.Manager , settings *config.Holder ) ( guard *Guard ) {
+	guard = &Guard{ Instances: manager , Settings: settings }
 	return
 }
 
-// cfg is the configuration the guard reads per request, under the name the
-// template's code uses for it.
+// ScopeOf is the scope a credential names: "c" for control, an instance id,
+// or "" for a two-part credential from before instances. ok is false for
+// anything else, which resolves nowhere.
+func ScopeOf( credential string ) ( scope string , ok bool ) {
+	parts := strings.Split( credential , "." )
+	switch len( parts ) {
+	case 2:
+		ok = true
+	case 3:
+		scope = parts[ 0 ]
+		ok = scope == instances.ControlScope || instances.ValidIID( scope )
+	}
+	return
+}
+
+// open borrows the database of a scope: control.db, an active instance, or,
+// for a two-part credential, the one instance those still resolve in. An
+// unknown scope, an archived instance, and legacy credentials turned off are
+// all instances.ErrUnknown, which every caller answers exactly like a wrong
+// secret (spec INST-15).
+func ( guard *Guard ) open( scope string ) ( store *db.Store , release func() , err error ) {
+	release = func() {}
+	switch scope {
+	case instances.ControlScope:
+		store = guard.Instances.Control()
+	case "":
+		iid , on := guard.Instances.Legacy()
+		if on == false {
+			err = instances.ErrUnknown
+			return
+		}
+		store , release , err = guard.Instances.Acquire( iid )
+	default:
+		store , release , err = guard.Instances.Acquire( scope )
+	}
+	return
+}
+
+// Bind ties the request to the database a credential names, for a public
+// route that is handed a credential in its body -- a login link, an invite
+// link, a two-factor challenge -- before it reads anything (spec INST-7). A
+// request already bound stays bound to what it was: the credential must then
+// name the same scope. err is instances.ErrUnknown or ErrOffline for a scope
+// that does not resolve; the route answers as it would for a bad credential.
+func ( guard *Guard ) Bind( c fiber.Ctx , credential string ) ( store *db.Store , err error ) {
+	scope , ok := ScopeOf( strings.Trim( strings.TrimSpace( credential ) , "/" ) )
+	if ok == false {
+		err = instances.ErrUnknown
+		return
+	}
+	store , err = guard.BindScope( c , scope )
+	return
+}
+
+// BindScope is Bind for a scope already known, such as the instance hint a
+// sign-in page set.
+//
+// A sign-in route may be reached by a browser already signed in somewhere
+// else: the request is then bound to that session's scope. Binding to another
+// scope moves the request there and forgets the actor, so nothing after it
+// reads one database with the other's account. The session it leaves is
+// ended by Guard.DestroyCookieSession, in its own database.
+func ( guard *Guard ) BindScope( c fiber.Ctx , scope string ) ( store *db.Store , err error ) {
+	if scope == "" { scope = guard.legacyScope() }
+	if bound := bindingFrom( c ); bound != nil && bound.store != nil && bound.scope == scope && scope != "" {
+		store = bound.store
+		return
+	}
+	if scope == "" {
+		err = instances.ErrUnknown
+		return
+	}
+	opened , release , err := guard.open( scope )
+	if err != nil { return }
+	if bound := bindingFrom( c ); bound != nil && bound.scope != scope {
+		c.Locals( keyActor , nil )
+	}
+	guard.bind( c , scope , opened , release )
+	store = opened
+	return
+}
+
+// DestroyCookieSession deletes the session a stored cookie value names, in
+// the database it lives in, whatever the request is bound to now.
+func ( guard *Guard ) DestroyCookieSession( raw string ) {
+	store , _ , _ , credential , release := guard.LoadCookieSession( raw )
+	defer release()
+	if store != nil { models.DestroySession( store , credential ) }
+}
+
+// HintCookie is the cookie /i/{scope} sets: which scope the password form
+// on the sign-in page is for (spec INST-18). Not a secret.
+const HintCookie = "instance_hint"
+
+// SetHint remembers scope for the sign-in page, or forgets it when scope is
+// not shaped like one.
+func ( guard *Guard ) SetHint( c fiber.Ctx , scope string ) {
+	cookie := &fiber.Cookie{
+		Name:     HintCookie,
+		Value:    scope,
+		Path:     "/",
+		HTTPOnly: true,
+		Secure:   guard.cfg().SecureCookies,
+		SameSite: fiber.CookieSameSiteStrictMode,
+		MaxAge:   int( ( 30 * 24 * time.Hour ).Seconds() ),
+	}
+	if scope != instances.ControlScope && instances.ValidIID( scope ) == false {
+		cookie.Value , cookie.MaxAge = "" , -1
+	}
+	c.Cookie( cookie )
+}
+
+// HintScope is the scope the password form is for: the instance_hint cookie,
+// or with none, the only instance when there is exactly one (INST-19). ""
+// means none: it answers like an unknown scope.
+func ( guard *Guard ) HintScope( c fiber.Ctx ) ( scope string ) {
+	scope = c.Cookies( HintCookie )
+	if scope == instances.ControlScope || instances.ValidIID( scope ) { return }
+	scope = ""
+	if only , ok := guard.Instances.Only(); ok { scope = only }
+	return
+}
+
+// FakeSalt is the stand-in salt for a scope that does not resolve, so the
+// sign-in page cannot tell a real instance from a made-up one (INST-19). It
+// is stable per scope, and shaped like models.InstallSalt's.
+func ( guard *Guard ) FakeSalt( scope string ) ( salt string ) {
+	mac := encryption.HMACSHA256Hex( encryption.SubKey( guard.cfg().SecretKey , "fake-salt" ) , scope )
+	raw , _ := hex.DecodeString( mac )
+	salt = base64.RawURLEncoding.EncodeToString( raw[ :16 ] )
+	return
+}
+
+// AccountKey names an account for a guess limiter: account ids repeat across
+// instances, so the scope goes with them (INST-10).
+func AccountKey( c fiber.Ctx , user_id uint64 ) ( key models.ScopedID ) {
+	key = models.ScopedID{ Scope: ScopeFrom( c ) , ID: user_id }
+	return
+}
+
+// NameKey is AccountKey for a username.
+func NameKey( c fiber.Ctx , name string ) ( key string ) {
+	key = ScopeFrom( c ) + "|" + name
+	return
+}
+
+// NoteLegacy counts a credential that just resolved, if it is a two-part one
+// from before instances, for the Instances screen (spec INST-16). kind is
+// "session", "key" or "link". Call it only once the credential was accepted.
+func ( guard *Guard ) NoteLegacy( kind string , credential string ) {
+	parts := strings.Split( strings.Trim( strings.TrimSpace( credential ) , "/" ) , "." )
+	if len( parts ) != 2 || parts[ 0 ] == "" { return }
+	guard.Instances.NoteLegacyUse( kind , parts[ 0 ] )
+}
+
+func ( guard *Guard ) legacyScope() ( scope string ) {
+	scope , _ = guard.Instances.Legacy()
+	return
+}
+
+func ( guard *Guard ) bind( c fiber.Ctx , scope string , store *db.Store , release func() ) {
+	bound := bindingFrom( c )
+	if bound == nil {
+		bound = &binding{}
+		c.Locals( keyBinding , bound )
+	}
+	bound.scope , bound.store = scope , store
+	bound.releases = append( bound.releases , release )
+}
+
+func bindingFrom( c fiber.Ctx ) ( bound *binding ) {
+	bound , _ = c.Locals( keyBinding ).( *binding )
+	return
+}
+
+// StoreFrom is the one database this request may read: its own instance's,
+// or control.db for the owner's own screens. Asking for it on a request bound
+// to none is a programming error and panics, which the recover middleware
+// answers with a 500: it never falls back to any database (spec INST-7).
+func StoreFrom( c fiber.Ctx ) ( store *db.Store ) {
+	if bound := bindingFrom( c ); bound != nil { store = bound.store }
+	if store == nil { panic( "security.StoreFrom: this request is bound to no database (sign-in routes must call Guard.Bind first)" ) }
+	return
+}
+
+// BoundStore is StoreFrom without the panic: nil when the request is bound to
+// nothing, for code that works either way (the activity log, /api/me).
+func BoundStore( c fiber.Ctx ) ( store *db.Store ) {
+	if bound := bindingFrom( c ); bound != nil { store = bound.store }
+	return
+}
+
+// ScopeFrom is the request's scope: "c", an instance id, or "" when it is
+// bound to nothing.
+func ScopeFrom( c fiber.Ctx ) ( scope string ) {
+	if bound := bindingFrom( c ); bound != nil { scope = bound.scope }
+	return
+}
+
+// InControl is true for a request bound to control.db.
+func InControl( c fiber.Ctx ) ( result bool ) {
+	result = ScopeFrom( c ) == instances.ControlScope
+	return
+}
+
+// Instance is the registry row of the request's instance, ok false in
+// control or unbound.
+func ( guard *Guard ) Instance( c fiber.Ctx ) ( instance instances.Instance , ok bool ) {
+	scope := ScopeFrom( c )
+	if scope == "" || scope == instances.ControlScope { return }
+	instance , ok = guard.Instances.Get( scope )
+	return
+}
+
+// release gives back every database the request borrowed.
+func release( c fiber.Ctx ) {
+	bound := bindingFrom( c )
+	if bound == nil { return }
+	for _ , give_back := range bound.releases { give_back() }
+	bound.releases = nil
+}
+
 func ( guard *Guard ) cfg() ( cfg *config.Config ) {
-	cfg = guard.Config
+	cfg = guard.Settings.Get()
 	return
 }
 
@@ -124,16 +380,24 @@ func ( guard *Guard ) cfg() ( cfg *config.Config ) {
 func ( guard *Guard ) SetSessionCookie( c fiber.Ctx , credential string ) ( err error ) {
 	sealed , err := encryption.ChaChaEncryptString( encryption.SubKey( guard.cfg().SecretKey , encryption.PurposeCookie ) , credential )
 	if err != nil { return }
+	guard.writeSessionCookie( c , sealed , guard.cfg().SessionTTL )
+	return
+}
+
+// writeSessionCookie is the one place the cookie's attributes are spelled, so
+// the copy sent when a session extends cannot drift from the one sent at
+// sign-in. A later cookie of the same name on this response replaces it, so
+// logging out or switching account on a request that extended still wins.
+func ( guard *Guard ) writeSessionCookie( c fiber.Ctx , sealed string , lifetime time.Duration ) {
 	c.Cookie( &fiber.Cookie{
 		Name:     guard.cfg().SessionCookieName(),
 		Value:    sealed,
 		Path:     "/",
-		MaxAge:   int( guard.Config.SessionTTL.Seconds() ),
-		Secure:   guard.Config.SecureCookies,
+		MaxAge:   int( lifetime.Seconds() ),
+		Secure:   guard.cfg().SecureCookies,
 		HTTPOnly: true,
 		SameSite: "Strict",
 	} )
-	return
 }
 
 func ( guard *Guard ) ClearSessionCookie( c fiber.Ctx ) {
@@ -144,7 +408,7 @@ func ( guard *Guard ) ClearSessionCookie( c fiber.Ctx ) {
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
-		Secure:   guard.Config.SecureCookies,
+		Secure:   guard.cfg().SecureCookies,
 		HTTPOnly: true,
 		SameSite: "Strict",
 	} )
@@ -161,75 +425,6 @@ func ( guard *Guard ) DecryptCookie( raw string ) ( credential string , err erro
 	return
 }
 
-// ---------------------------------------------------------------------------
-// Signed-in browsers from before the upgrade. TEMPORARY: remove after
-// 2027-02-15 (deploy + auth.session_ttl_seconds, 90 days), when every
-// session such a cookie could name has expired anyway.
-//
-// Until the go-webserver security fixes S12 and S16, the session cookie was
-// named server.cookie_name ("session") and sealed with secret.key itself. It
-// is now __Host-<cookie_name> while secure_cookies is on, sealed with the
-// PurposeCookie subkey. The session records did not change, so a browser
-// holding the old cookie still names a live session: SessionCredential
-// accepts it, and resolveSession swaps it for the new cookie on that same
-// response, so nobody is signed out by the upgrade.
-// ---------------------------------------------------------------------------
-
-// ErrNoSessionCookie: the request carries no session cookie that opens.
-var ErrNoSessionCookie = errors.New( "security: no session cookie" )
-
-// SessionCredential is the session credential this request's cookie holds:
-// the current cookie, or else one from before the upgrade (legacy true).
-// Everything that reads the session cookie goes through here.
-func ( guard *Guard ) SessionCredential( c fiber.Ctx ) ( credential string , legacy bool , err error ) {
-	cfg := guard.cfg()
-	if raw := c.Cookies( cfg.SessionCookieName() ); raw != "" {
-		if credential , err = guard.DecryptCookie( raw ); err == nil { return }
-	}
-	raw := c.Cookies( cfg.CookieName )
-	if raw == "" {
-		credential , err = "" , ErrNoSessionCookie
-		return
-	}
-	credential , err = encryption.ChaChaDecryptBase64String( cfg.SecretKey , raw )
-	if err != nil {
-		credential , err = "" , ErrNoSessionCookie
-		return
-	}
-	legacy = true
-	return
-}
-
-// upgradeLegacyCookie replaces a cookie from before the upgrade with the
-// current one, for the rest of the session's life, and expires the old one.
-func ( guard *Guard ) upgradeLegacyCookie( c fiber.Ctx , credential string , session *models.Session ) {
-	cfg := guard.cfg()
-	lifetime := time.Until( session.ExpiresAt )
-	if lifetime <= 0 { return }
-	sealed , err := encryption.ChaChaEncryptString( encryption.SubKey( cfg.SecretKey , encryption.PurposeCookie ) , credential )
-	if err != nil { return }
-	c.Cookie( &fiber.Cookie{
-		Name:     cfg.SessionCookieName(),
-		Value:    sealed,
-		Path:     "/",
-		MaxAge:   int( lifetime.Seconds() ),
-		Secure:   cfg.SecureCookies,
-		HTTPOnly: true,
-		SameSite: "Strict",
-	} )
-	if cfg.CookieName != cfg.SessionCookieName() {
-		c.Cookie( &fiber.Cookie{
-			Name:     cfg.CookieName,
-			Value:    "",
-			Path:     "/",
-			MaxAge:   -1,
-			Secure:   cfg.SecureCookies,
-			HTTPOnly: true,
-			SameSite: "Strict",
-		} )
-	}
-}
-
 // LoadUser runs on every request. It resolves the caller at most once and
 // stashes the result, so a handler and a middleware asking "who is this" do
 // not cost two database reads. It never rejects anything -- that is
@@ -242,6 +437,7 @@ func ( guard *Guard ) upgradeLegacyCookie( c fiber.Ctx , credential string , ses
 // one without a CORS preflight this server does not answer -- and a request
 // that skips the token check by carrying a key needed that key to begin with.
 func ( guard *Guard ) LoadUser( c fiber.Ctx ) ( err error ) {
+	defer release( c )
 	var actor *Actor
 	// A request that names a key in its Authorization header acts as that key
 	// and nothing else, even from a browser that is signed in: a script using
@@ -255,24 +451,174 @@ func ( guard *Guard ) LoadUser( c fiber.Ctx ) ( err error ) {
 	if actor != nil {
 		c.Locals( keyActor , actor )
 	}
+	// A credential for an instance being restored is answered 503 without
+	// its secret being checked: only someone who already holds the instance
+	// id learns that a restore is running (spec INST-38). The page itself
+	// still loads, so it can say so.
+	if offline , _ := c.Locals( keyOffline ).( bool ); offline && actor == nil && apiPath( c.Path() ) {
+		c.Set( fiber.HeaderRetryAfter , "30" )
+		err = c.Status( fiber.StatusServiceUnavailable ).JSON( apidoc.ErrorBody( fiber.StatusServiceUnavailable , "this instance is being restored" , apidoc.CodeInstanceOffline ) )
+		return
+	}
+	// An instance past its requests_per_minute waits, so one busy instance
+	// cannot starve the others (spec INST-32).
+	if wait := guard.overBudget( c ); wait > 0 {
+		c.Set( fiber.HeaderRetryAfter , strconv.Itoa( wait ) )
+		err = c.Status( fiber.StatusTooManyRequests ).JSON( apidoc.ErrorBody( fiber.StatusTooManyRequests , "too many requests" , apidoc.CodeRateLimited ) )
+		return
+	}
+	// Control reaches only the owner's own screens (spec INST-8).
+	if InControl( c ) && ControlAllowed( c.Method() , c.Path() ) == false {
+		err = c.Status( fiber.StatusNotFound ).JSON( apidoc.ErrorBody( fiber.StatusNotFound , "not_found" , apidoc.CodeNotFound ) )
+		return
+	}
 	err = c.Next()
 	return
 }
 
+// apiPath is a path the API answers, rather than the page.
+func apiPath( path string ) ( result bool ) {
+	result = path == "/api" || strings.HasPrefix( path , "/api/" ) || path == "/mcp" || strings.HasPrefix( path , "/mcp/" )
+	return
+}
+
+// noteOffline marks the request when open refused its scope because the
+// instance is being restored.
+func noteOffline( c fiber.Ctx , open_err error ) {
+	if errors.Is( open_err , instances.ErrOffline ) { c.Locals( keyOffline , true ) }
+}
+
+// overBudget counts a request against its instance's requests_per_minute
+// and answers how many seconds to wait when it is over, or 0. Control, and a
+// request bound to no instance, have no budget.
+func ( guard *Guard ) overBudget( c fiber.Ctx ) ( wait int ) {
+	instance , ok := guard.Instance( c )
+	if ok == false { return }
+	limit := instance.Effective( guard.Settings.Get().Instances ).RequestsPerMinute
+	if limit == 0 { return }
+	now := time.Now()
+	guard.budgets_lock.Lock()
+	defer guard.budgets_lock.Unlock()
+	if guard.budgets == nil { guard.budgets = map[string]*budget{} }
+	current := guard.budgets[ instance.IID ]
+	if current == nil || now.Sub( current.start ) >= time.Minute {
+		current = &budget{ start: now }
+		guard.budgets[ instance.IID ] = current
+	}
+	current.count += 1
+	if current.count > limit {
+		wait = int( time.Minute - now.Sub( current.start ) ) / int( time.Second ) + 1
+	}
+	return
+}
+
+// controlPrefixes are the API paths a control credential reaches: the
+// caller's own account, sessions, keys and two-factor; the owner's screens;
+// and what any page needs (spec INST-8). Every other /api path, and /mcp,
+// answers 404 to control. Deny by default: an app route is unreachable from
+// control until it is added here.
+var controlPrefixes = []string{
+	"/api/account/",
+	"/api/bulk/account/",
+	"/api/keys",
+	"/api/owner/",
+	"/api/login",
+	"/api/join/",
+}
+
+var controlPaths = map[string]bool{
+	"/api/me":       true,
+	"/api/logout":   true,
+	"/api/language": true,
+	"/api/health":   true,
+	"/api/ready":    true,
+	"/api/api.json": true,
+	"/api/api.md":   true,
+	"/api/mcp.json": true,
+	"/api/mcp.md":   true,
+	"/api/logs/events": true,
+	// Live reload of the frontend's own files (server/livereload): no data.
+	"/api/live": true,
+}
+
+// ControlAllowed says whether a control credential may call method path.
+// Pages and static files are always fine: they hold no data.
+func ControlAllowed( method string , path string ) ( ok bool ) {
+	if strings.HasPrefix( path , "/api/" ) == false && path != "/api" && path != "/mcp" && path != "/metrics" {
+		ok = true
+		return
+	}
+	if controlPaths[ path ] {
+		ok = true
+		return
+	}
+	for _ , prefix := range controlPrefixes {
+		if strings.HasPrefix( path , prefix ) {
+			ok = true
+			return
+		}
+	}
+	return
+}
+
 func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor ) {
-	credential , legacy , cookie_err := guard.SessionCredential( c )
-	if cookie_err != nil { return }
+	raw := c.Cookies( guard.cfg().SessionCookieName() )
+	legacy_cookie := false
+	var credential string
+	if raw == "" {
+		// Rook: a cookie from before Rook's cookies were sealed with their
+		// own subkey (rookLegacyCookie). Remove after 2027-02-15.
+		if credential , legacy_cookie = guard.rookLegacyCookie( c ); legacy_cookie == false { return }
+	} else {
+		var decrypt_err error
+		credential , decrypt_err = encryption.ChaChaDecryptBase64String( encryption.SubKey( guard.cfg().SecretKey , encryption.PurposeCookie ) , raw )
+		if decrypt_err != nil { return }
+	}
 
-	session , user := models.LoadSession( guard.Store , credential )
-	if user == nil { return }
-	if legacy { guard.upgradeLegacyCookie( c , credential , session ) }
+	scope , ok := ScopeOf( credential )
+	if ok == false { return }
+	store , give_back , open_err := guard.open( scope )
+	if open_err != nil {
+		noteOffline( c , open_err )
+		return
+	}
+	session , user := models.LoadSession( store , credential )
+	if user == nil {
+		give_back()
+		return
+	}
+	if scope == "" {
+		scope = guard.legacyScope()
+		guard.NoteLegacy( "session" , credential )
+	}
+	guard.bind( c , scope , store , give_back )
 
-	// "Last seen" on the devices list. Not for the event streams, which
-	// re-check their session every few seconds whether anyone is there.
-	if strings.HasSuffix( c.Path() , "/events" ) == false {
-		models.TouchSession( guard.Store , session )
+	// The browser drops the cookie at its own expiry, so extending only the
+	// record would still sign this person out when that arrived.
+	extended := models.TouchSession( store , session , guard.cfg().SessionTTL , guard.cfg().SessionMaxAge )
+	if legacy_cookie {
+		guard.upgradeRookLegacyCookie( c , credential , session )
+	} else if extended {
+		guard.writeSessionCookie( c , raw , time.Until( session.ExpiresAt ) )
 	}
 	actor = &Actor{ User: user , Session: session , Role: user.Role }
+	return
+}
+
+// LoadCookieSession is the session a stored cookie value names, with the
+// database it lives in, for code that is not a request through LoadUser:
+// a stream re-checking who is still watching, or signing in on a browser
+// that already holds a session (AUTH-10). release must be called.
+func ( guard *Guard ) LoadCookieSession( raw string ) ( store *db.Store , session *models.Session , user *models.User , credential string , release func() ) {
+	release = func() {}
+	credential , decrypt_err := guard.DecryptCookie( raw )
+	if decrypt_err != nil { return }
+	scope , ok := ScopeOf( credential )
+	if ok == false { return }
+	opened , give_back , open_err := guard.open( scope )
+	if open_err != nil { return }
+	session , user = models.LoadSession( opened , credential )
+	store , release = opened , give_back
 	return
 }
 
@@ -296,15 +642,33 @@ func hasBearer( c fiber.Ctx ) ( result bool ) {
 // keys, so turning the feature off actually closes the door: the header stops
 // being believed at all, and existing keys stop authenticating.
 func ( guard *Guard ) resolveAPIKey( c fiber.Ctx ) ( actor *Actor ) {
-	if guard.Config.APIKeysEnabled == false { return }
+	if guard.cfg().APIKeysEnabled == false { return }
 
 	// The scheme and the key, split on any whitespace, and nothing else.
 	parts := strings.Fields( c.Get( fiber.HeaderAuthorization ) )
 	if len( parts ) != 2 || strings.EqualFold( parts[ 0 ] , "bearer" ) == false { return }
 	credential := parts[ 1 ]
 
-	key , user := models.LoadAPIKey( guard.Store , credential )
-	if user == nil { return }
+	scope , ok := ScopeOf( credential )
+	if ok == false { return }
+	store , give_back , open_err := guard.open( scope )
+	if open_err != nil {
+		noteOffline( c , open_err )
+		return
+	}
+	key , user := models.LoadAPIKey( store , credential )
+	if user == nil {
+		give_back()
+		return
+	}
+	if scope == "" { scope = guard.legacyScope() }
+	// An instance the owner switched keys off for believes none (INST-32).
+	if instance , found := guard.Instances.Get( scope ); found && instance.AuthOverrides.APIKeysOff {
+		give_back()
+		return
+	}
+	guard.bind( c , scope , store , give_back )
+	guard.NoteLegacy( "key" , credential )
 
 	actor = &Actor{
 		User:   user,
@@ -316,70 +680,10 @@ func ( guard *Guard ) resolveAPIKey( c fiber.Ctx ) ( actor *Actor ) {
 	return
 }
 
-// RequireLogin, RequireAdmin, and RequireSession are middleware rather than
+// RequireLogin, RequireAdmin, RequireSession and RequireAPIKey are middleware rather than
 // helpers called at the top of each handler, so a new protected route is
 // protected by where it is registered -- forgetting the check is not something
 // you can do silently.
-// ViewerMayCall is what a viewer may send besides reads (portal contract v2,
-// role viewer): signing out, ending its own sessions, and cancelling its own
-// login link. Everything else that is not GET, HEAD or OPTIONS answers 403
-// view_only (ViewOnly). In Rook a viewer is a spectator: it may watch any
-// table it could see and read the chat, but not sit, bid or play.
-// path may be a real path or a route's template; both match.
-func ViewerMayCall( method string , path string ) ( ok bool ) {
-	switch {
-	case method == fiber.MethodGet || method == fiber.MethodHead || method == fiber.MethodOptions:
-		ok = true
-	case method != fiber.MethodPost:
-	case path == "/api/logout" || path == "/api/account/login-link/cancel":
-		ok = true
-	case path == "/api/account/sessions/revoke-others":
-		ok = true
-	// A key rotating its own secret takes the old one away: a viewer key
-	// keeps itself current like any other (portal contract v3).
-	case path == "/api/keys/self/rotate":
-		ok = true
-	case strings.HasPrefix( path , "/api/account/sessions/" ) && strings.HasSuffix( path , "/revoke" ):
-		ok = true
-	}
-	return
-}
-
-// signingIn is true for Rook's public sign-in routes: redeeming a login
-// link, signing up from a table's seat, and the sign-up link pages. A
-// viewer's browser posting to one is not acting as the viewer, it is becoming
-// someone (possibly someone else), so the view-only rule does not apply.
-// POST /api/join/{code} alone is not one: that is taking a seat. The public
-// watch chat is let through too, since anyone may post there signed out.
-func signingIn( path string ) ( result bool ) {
-	switch {
-	case path == "/api/login" || strings.HasPrefix( path , "/api/login/" ):
-		result = true
-	case strings.HasPrefix( path , "/api/signup/" ):
-		result = true
-	case strings.HasPrefix( path , "/api/join/" ) && strings.HasSuffix( path , "/signup" ):
-		result = true
-	case strings.HasPrefix( path , "/api/watch/" ) && strings.HasSuffix( path , "/chat" ):
-		result = true
-	}
-	return
-}
-
-// ViewOnly is the viewer role's one guard, in front of every route: a
-// viewer's session or key may read, and may send only what ViewerMayCall
-// lets through. Anything else answers 403 {"error":"view_only","code":"view_only"}, whatever
-// the route, so a route added later is covered without remembering to.
-func ( guard *Guard ) ViewOnly( c fiber.Ctx ) ( err error ) {
-	actor := ActorFrom( c )
-	path := c.Path()
-	if actor == nil || actor.Role != models.RoleViewer || signingIn( path ) || ViewerMayCall( c.Method() , path ) {
-		err = c.Next()
-		return
-	}
-	err = c.Status( fiber.StatusForbidden ).JSON( apidoc.ErrorBody( fiber.StatusForbidden , "view_only" , apidoc.CodeViewOnly ) )
-	return
-}
-
 func ( guard *Guard ) RequireLogin( c fiber.Ctx ) ( err error ) {
 	if ActorFrom( c ) == nil {
 		err = c.Status( fiber.StatusUnauthorized ).JSON( apidoc.ErrorBody( fiber.StatusUnauthorized , "not authenticated" , apidoc.CodeNotAuthenticated ) )
@@ -404,16 +708,10 @@ func ( guard *Guard ) RequireAdmin( c fiber.Ctx ) ( err error ) {
 }
 
 // RequireSession refuses a request that authenticated with an API key, even a
-// correctly scoped one. It guards minting and revoking API keys, a seat
-// invite, sign-up links and deleting your own account (see routes.go).
-//
-// The reasoning is containment rather than privilege. A key is a bearer
-// credential that lives in a config file or a CI secret; if a leaked key could
-// create another credential -- a key directly, or a login link that becomes a
-// session that mints a key -- revoking it would not end the compromise,
-// because what it created while you were not looking survives. Requiring a
-// browser session for all of these means every credential traces back to a
-// person signing in, and revoking a key actually revokes it.
+// correctly scoped one. It guards what a key must not reach (see routes.go):
+// managing your own API keys (making, renaming, expiring, revoking, and the
+// Sign-in links and Make keys switches), your own password, PIN and
+// two-factor, other people's files, and the owner's screens.
 //
 // Accounts and ways in are not on that list. An admin key may create and
 // delete accounts, change roles and expiry, and hand out login links and
@@ -452,20 +750,204 @@ func ( guard *Guard ) RequireSession( c fiber.Ctx ) ( err error ) {
 	return
 }
 
-// StillOwner is true while credential is a live session of the owner -- the
-// account the server was set up with -- acting as an admin. The activity
-// log's stream asks it every few seconds, so signing out or losing admin ends
-// a Logs screen left open.
-func ( guard *Guard ) StillOwner( credential string ) ( ok bool ) {
-	_ , user := models.LoadSession( guard.Store , credential )
-	if user == nil || user.IsAdmin() == false { return }
-	owner_id , err := models.SuperAdminID( guard.Store )
+// ViewerMayCall is what a viewer may send besides reads (portal contract v2,
+// role viewer): signing out, ending its own sessions (one, several at once, or
+// all the others), and cancelling its own login link. Everything else that is not GET, HEAD or OPTIONS answers 403 view_only
+// (ViewOnly). path may be a real path or a route's template; both match.
+func ViewerMayCall( method string , path string ) ( ok bool ) {
+	switch {
+	case method == fiber.MethodGet || method == fiber.MethodHead || method == fiber.MethodOptions:
+		ok = true
+	case method != fiber.MethodPost:
+	case path == "/api/logout" || path == "/api/account/login-link/cancel":
+		ok = true
+	case path == "/api/account/sessions/revoke-others":
+		ok = true
+	// Ending several of its own sessions at once is the same thing, in bulk.
+	case path == "/api/bulk/account/sessions/revoke":
+		ok = true
+	// A key rotating its own secret takes the old one away: a viewer key
+	// keeps itself current like any other (portal contract v3).
+	case path == "/api/keys/self/rotate":
+		ok = true
+	// A viewer key may make a viewer agent key (no stronger than itself), and
+	// revoke itself, which only takes power away.
+	case path == "/api/keys/self/mint" || path == "/api/keys/self/revoke":
+		ok = true
+	case strings.HasPrefix( path , "/api/account/sessions/" ) && strings.HasSuffix( path , "/revoke" ):
+		ok = true
+	}
+	return
+}
+
+// signingIn is true for the public sign-in routes. A viewer's browser posting
+// to one is not acting as the viewer, it is becoming someone (possibly
+// someone else), so the view-only rule does not apply there.
+func signingIn( path string ) ( result bool ) {
+	result = path == "/api/login" || strings.HasPrefix( path , "/api/login/" ) || strings.HasPrefix( path , "/api/join/" )
+	// Rook: signing up from a table's join link, and a watch link's chat,
+	// which anyone may post to signed out.
+	if strings.HasPrefix( path , "/api/table-join/" ) && strings.HasSuffix( path , "/signup" ) { result = true }
+	if strings.HasPrefix( path , "/api/watch/" ) && strings.HasSuffix( path , "/chat" ) { result = true }
+	return
+}
+
+// ViewOnly is the viewer role's one guard, in front of every route: a
+// viewer's session or key may read, and may send only what ViewerMayCall
+// lets through. Anything else answers 403 {"error":"view_only","code":"view_only"}, whatever
+// the route, so a route an app adds later is covered without remembering to.
+// /mcp is let through and holds each tool to the same rule (server/mcp).
+func ( guard *Guard ) ViewOnly( c fiber.Ctx ) ( err error ) {
+	actor := ActorFrom( c )
+	path := c.Path()
+	if actor == nil || actor.Role != models.RoleViewer || path == "/mcp" || signingIn( path ) || ViewerMayCall( c.Method() , path ) {
+		err = c.Next()
+		return
+	}
+	err = c.Status( fiber.StatusForbidden ).JSON( apidoc.ErrorBody( fiber.StatusForbidden , "view_only" , apidoc.CodeViewOnly ) )
+	return
+}
+
+// RequireAPIKey is RequireSession's mirror: it refuses a browser session and
+// lets only a key through. It guards /mcp, which is for agents and scripts.
+// Taking only a header credential there means no ambient cookie can ride
+// along on a request some other page caused, so the endpoint needs no CSRF
+// token and the no-credentials rule for keys covers everything it can do.
+func ( guard *Guard ) RequireAPIKey( c fiber.Ctx ) ( err error ) {
+	actor := ActorFrom( c )
+	if actor == nil {
+		c.Set( fiber.HeaderWWWAuthenticate , "Bearer" )
+		err = c.Status( fiber.StatusUnauthorized ).JSON( apidoc.ErrorBody( fiber.StatusUnauthorized , "not authenticated" , apidoc.CodeNotAuthenticated ) )
+		return
+	}
+	if actor.ViaAPIKey() == false {
+		err = c.Status( fiber.StatusForbidden ).JSON( apidoc.ErrorBody( fiber.StatusForbidden , "this endpoint requires an API key, not a signed-in session" , apidoc.CodeForbidden ) )
+		return
+	}
+	err = c.Next()
+	return
+}
+
+// RequireOwner lets through only the owner, signed in from a browser. It
+// guards the activity log (routes/logs.go), which shows what every account
+// did -- including the other admins, which is exactly why they cannot read
+// it. Everyone else, any API key included, gets the 404 an unknown route
+// gets: the Logs screen is not something to advertise.
+//
+// A session, not a key: the log holds every account's IP addresses and
+// activity, and a key is a credential that lives in files. An app that wants
+// the log readable by a script should add a narrow export, knowingly.
+func ( guard *Guard ) RequireOwner( c fiber.Ctx ) ( err error ) {
+	if IsOwner( c ) == false {
+		err = c.Status( fiber.StatusNotFound ).JSON( apidoc.ErrorBody( fiber.StatusNotFound , "not_found" , apidoc.CodeNotFound ) )
+		return
+	}
+	err = c.Next()
+	return
+}
+
+// RequireInstanceAdmin lets through an instance admin or the owner, signed
+// in from a browser: the powers that stay inside one instance (spec INST-29).
+// Everyone else, any API key included, gets the 404 an unknown route gets,
+// as with RequireOwner.
+func ( guard *Guard ) RequireInstanceAdmin( c fiber.Ctx ) ( err error ) {
+	if IsInstanceAdmin( c ) == false {
+		err = c.Status( fiber.StatusNotFound ).JSON( apidoc.ErrorBody( fiber.StatusNotFound , "not_found" , apidoc.CodeNotFound ) )
+		return
+	}
+	err = c.Next()
+	return
+}
+
+// IsInstanceAdmin is true for an instance admin's own session, or the
+// owner's (IsOwner).
+func IsInstanceAdmin( c fiber.Ctx ) ( result bool ) {
+	actor := ActorFrom( c )
+	if actor == nil || actor.ViaAPIKey() { return }
+	if actor.User.IsInstanceAdmin() && actor.User.Disabled() == false && InControl( c ) == false {
+		result = true
+		return
+	}
+	result = IsOwner( c )
+	return
+}
+
+// RequireControl lets through only a request in control scope. It goes on
+// the owner's Instances screen, so nothing inside an instance, its seat
+// included, learns that another exists: they get the 404 an unknown route
+// gets (spec INST-22, INST-28).
+func ( guard *Guard ) RequireControl( c fiber.Ctx ) ( err error ) {
+	if InControl( c ) == false {
+		err = c.Status( fiber.StatusNotFound ).JSON( apidoc.ErrorBody( fiber.StatusNotFound , "not_found" , apidoc.CodeNotFound ) )
+		return
+	}
+	err = c.Next()
+	return
+}
+
+// RequireOwnerOrControlKey is RequireOwner for the Instances routes a control
+// key may also call: listing, creating and renaming instances, and appointing
+// their instance admins (spec INST-33).
+// It lets through the owner's own session, or an admin-role API key of a
+// service account in control, which is how ProjectPortal holds one. Every
+// other Instances route stays the owner's session's alone. Anyone else gets
+// the 404 an unknown route gets. It runs after RequireAdmin and
+// RequireControl.
+func ( guard *Guard ) RequireOwnerOrControlKey( c fiber.Ctx ) ( err error ) {
+	if IsOwner( c ) == false && IsControlKey( c ) == false {
+		err = c.Status( fiber.StatusNotFound ).JSON( apidoc.ErrorBody( fiber.StatusNotFound , "not_found" , apidoc.CodeNotFound ) )
+		return
+	}
+	err = c.Next()
+	return
+}
+
+// IsControlKey is true for an admin-role API key of a service account, in
+// control: the key ProjectPortal holds for the whole container (INST-33).
+func IsControlKey( c fiber.Ctx ) ( result bool ) {
+	actor := ActorFrom( c )
+	if actor == nil || actor.APIKey == nil || InControl( c ) == false { return }
+	result = actor.User.IsService() && actor.APIKey.Role == models.RoleAdmin
+	return
+}
+
+// IsOwner is true for the owner's own session: in control, or as the seat
+// in an instance. Container-level figures and powers go only to it (spec
+// INST-28).
+func IsOwner( c fiber.Ctx ) ( result bool ) {
+	actor := ActorFrom( c )
+	if actor == nil || actor.ViaAPIKey() || actor.IsAdmin() == false { return }
+	store := BoundStore( c )
+	if store == nil { return }
+	owner_id , err := models.OwnerID( store )
+	result = err == nil && owner_id != 0 && actor.User.ID == owner_id
+	return
+}
+
+// StillReadsLogs is RequireInstanceAdmin for the Logs screen's stream, which
+// is only checked by middleware when it connects. credential is the session
+// it connected with: the owner's, or an instance admin's inside their
+// instance. It does not count as activity: an open page re-checking is not
+// the person being there.
+func ( guard *Guard ) StillReadsLogs( credential string ) ( ok bool ) {
+	scope , valid := ScopeOf( credential )
+	if valid == false { return }
+	store , give_back , err := guard.open( scope )
+	if err != nil { return }
+	defer give_back()
+	_ , user := models.LoadSession( store , credential )
+	if user == nil || user.IsAdmin() == false || user.Disabled() { return }
+	if user.IsInstanceAdmin() && scope != instances.ControlScope {
+		ok = true
+		return
+	}
+	owner_id , err := models.OwnerID( store )
 	ok = err == nil && owner_id != 0 && user.ID == owner_id
 	return
 }
 
-// LogActor is who the activity log says made a request: the account, how it
-// signed in, and the API key if that was the way in. Anonymous when nobody.
+// LogActor is who an activity-log entry belongs to: the account, the role it
+// acted with, and which door it came through (a key by its public id only).
 func LogActor( actor *Actor ) ( result *logs.Actor ) {
 	if actor == nil || actor.User == nil {
 		result = logs.Anonymous()
@@ -535,70 +1017,5 @@ func ( guard *Guard ) CheckCSRF( c fiber.Ctx , submitted string ) ( ok bool ) {
 	}
 	if actor.Session == nil || submitted == "" { return }
 	ok = encryption.ConstantTimeEqual( actor.Session.CSRFToken , submitted )
-	return
-}
-
-// SameOrigin guards the handful of POSTs anyone may make without being signed
-// in -- signing up through a join or sign-up link. There is no session yet,
-// so there is no CSRF token to check; instead the request must come from a
-// page on this site. Browsers say where a request came from in
-// Sec-Fetch-Site (or, failing that, Origin), and neither can be set by a
-// page on another site. A request with neither header is not a browser and
-// carries no ambient credential to abuse, so it is allowed.
-func SameOrigin( c fiber.Ctx ) ( ok bool ) {
-	if site := c.Get( "Sec-Fetch-Site" ); site != "" {
-		ok = site == "same-origin"
-		return
-	}
-	origin := c.Get( fiber.HeaderOrigin )
-	if origin == "" {
-		ok = true
-		return
-	}
-	ok = origin == c.Scheme()+"://"+c.Host()
-	return
-}
-
-// RequireAPIKey is RequireSession's mirror: it refuses a browser session and
-// lets only a key through. It guards /mcp, which is for agents and scripts.
-// Taking only a header credential there means no ambient cookie can ride
-// along on a request some other page caused, so the endpoint needs no CSRF
-// token and the no-credentials rule for keys covers everything it can do.
-func ( guard *Guard ) RequireAPIKey( c fiber.Ctx ) ( err error ) {
-	actor := ActorFrom( c )
-	if actor == nil {
-		c.Set( fiber.HeaderWWWAuthenticate , "Bearer" )
-		err = c.Status( fiber.StatusUnauthorized ).JSON( apidoc.ErrorBody( fiber.StatusUnauthorized , "not authenticated" , apidoc.CodeNotAuthenticated ) )
-		return
-	}
-	if actor.ViaAPIKey() == false {
-		err = c.Status( fiber.StatusForbidden ).JSON( apidoc.ErrorBody( fiber.StatusForbidden , "this endpoint requires an API key, not a signed-in session" , apidoc.CodeForbidden ) )
-		return
-	}
-	err = c.Next()
-	return
-}
-
-// RequireOwner lets through only the owner, signed in from a browser. It
-// guards the activity log (routes/logs.go), which shows what every account
-// did -- including the other admins, which is exactly why they cannot read
-// it. Everyone else, any API key included, gets the 404 an unknown route
-// gets: the Logs screen is not something to advertise.
-//
-// A session, not a key: the log holds every account's IP addresses and
-// activity, and a key is a credential that lives in files. An app that wants
-// the log readable by a script should add a narrow export, knowingly.
-func ( guard *Guard ) RequireOwner( c fiber.Ctx ) ( err error ) {
-	actor := ActorFrom( c )
-	allowed := actor != nil && actor.ViaAPIKey() == false && actor.IsAdmin()
-	if allowed {
-		owner_id , owner_err := models.SuperAdminID( guard.Store )
-		allowed = owner_err == nil && owner_id != 0 && actor.User.ID == owner_id
-	}
-	if allowed == false {
-		err = c.Status( fiber.StatusNotFound ).JSON( apidoc.ErrorBody( fiber.StatusNotFound , "not_found" , apidoc.CodeNotFound ) )
-		return
-	}
-	err = c.Next()
 	return
 }

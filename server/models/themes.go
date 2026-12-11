@@ -57,7 +57,7 @@ type Theme struct {
 	Second     string            `json:"second" jsonschema_description:"Says where you are: active nav item, headings, info."`
 	Background string            `json:"background,omitempty" jsonschema_description:"The page. Left out: the mode's own."`
 	Surface    string            `json:"surface,omitempty" jsonschema_description:"Cards. Left out: the mode's own."`
-	Overrides  map[string]string `json:"overrides,omitempty" jsonschema_description:"Worked-out colors replaced by name: text, accent, accentFg, accentText, second, secondFg, secondText, link, navLink, background, surface, nested, chrome, info, infoBorder, border, ledRing (the card that led the trick), winRing (the card that won it), the game screen's table (the felt), tableText, tablePanel (seat names, the auction), tablePanelText, tableBar (the bar across the top), tableBarText, tray (the tray and hand along the bottom), trayText, us (your team) and them, and for each button variant V (Secondary, Success, Danger, Warning, Info, Light, Dark) btnV, btnVFg and btnVText. Leaving one out puts the readable color back."`
+	Overrides  map[string]string `json:"overrides,omitempty" jsonschema_description:"Worked-out colors replaced by name: text, accent, accentFg, accentText, second, secondFg, secondText, link, navLink, background, surface, nested, chrome, bar (the bar across the top), barText, info, infoBorder, border, rowOdd and rowEven (alternating table rows), ledRing (the card that led the trick), winRing (the card that won it), the game screen's table (the felt), tableText, tablePanel (seat names, the auction), tablePanelText, tableBar (the game screen's top bar), tableBarText, tray (the tray and hand along the bottom), trayText, us (your team) and them, and for each button variant V (Secondary, Success, Danger, Warning, Info, Light, Dark) btnV, btnVFg and btnVText. Leaving one out puts the readable color back."`
 	Button     *ThemeButton      `json:"button,omitempty" jsonschema_description:"How the theme's buttons look. A choice left out is the default (rounded, normal, raised, normal)."`
 	Table      *ThemeTable       `json:"table,omitempty" jsonschema_description:"How the game table looks. Left out: light maple in light mode, green baize in dark."`
 	// The colors kept for the mode not in use (Theme.setMode in theme.js): a
@@ -77,7 +77,7 @@ type ThemeColors struct {
 	Second     string            `json:"second" jsonschema_description:"Says where you are: active nav item, headings, info."`
 	Background string            `json:"background,omitempty" jsonschema_description:"The page. Left out: the mode's own."`
 	Surface    string            `json:"surface,omitempty" jsonschema_description:"Cards. Left out: the mode's own."`
-	Overrides  map[string]string `json:"overrides,omitempty" jsonschema_description:"Worked-out colors replaced by name: text, accent, accentFg, accentText, second, secondFg, secondText, link, navLink, background, surface, nested, chrome, info, infoBorder, border, ledRing (the card that led the trick), winRing (the card that won it), the game screen's table (the felt), tableText, tablePanel (seat names, the auction), tablePanelText, tableBar (the bar across the top), tableBarText, tray (the tray and hand along the bottom), trayText, us (your team) and them, and for each button variant V (Secondary, Success, Danger, Warning, Info, Light, Dark) btnV, btnVFg and btnVText. Leaving one out puts the readable color back."`
+	Overrides  map[string]string `json:"overrides,omitempty" jsonschema_description:"Worked-out colors replaced by name: text, accent, accentFg, accentText, second, secondFg, secondText, link, navLink, background, surface, nested, chrome, bar (the bar across the top), barText, info, infoBorder, border, rowOdd and rowEven (alternating table rows), ledRing (the card that led the trick), winRing (the card that won it), the game screen's table (the felt), tableText, tablePanel (seat names, the auction), tablePanelText, tableBar (the game screen's top bar), tableBarText, tray (the tray and hand along the bottom), trayText, us (your team) and them, and for each button variant V (Secondary, Success, Danger, Warning, Info, Light, Dark) btnV, btnVFg and btnVText. Leaving one out puts the readable color back."`
 }
 
 // ThemeButton is how a theme's buttons look; each choice is one of
@@ -153,8 +153,9 @@ var (
 	ThemeOverrideFields = map[string]bool{
 		"text": true , "accent": true , "accentFg": true , "accentText": true , "second": true , "secondFg": true ,
 		"secondText": true , "link": true , "navLink": true , "background": true , "surface": true ,
-		"nested": true , "chrome": true , "info": true , "infoBorder": true , "border": true ,
-		// The outlines on the trick's led card and winning card.
+		"nested": true , "chrome": true , "bar": true , "barText": true , "info": true , "infoBorder": true , "border": true ,
+		"rowOdd": true , "rowEven": true ,
+		// Rook: the outlines on the trick's led card and winning card.
 		"ledRing": true , "winRing": true ,
 		// The game screen: the felt and its words, the panels on it, the bar
 		// across the top, the tray and hand along the bottom, the two teams.

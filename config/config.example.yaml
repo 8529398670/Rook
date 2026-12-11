@@ -18,7 +18,7 @@
 # there, regenerate it with `go run . config example`.
 # ===========================================================================
 
-# rook -- the one configuration file.
+# Rook -- the one configuration file.
 #
 # Everything is configured here: the server, the Docker container, and the
 # portable build. Nothing reads environment variables. Every key is optional;
@@ -28,12 +28,14 @@
 # hex characters, mode 0600, never committed (.gitignore), never baked into an
 # image (.dockerignore). Back the two up together with the app directory.
 #
-# Rook reads this file when the server starts, so a change takes effect on
-# the next scripts/run.sh (or docker/run.sh). `rook config check` validates
-# it first. Each key is tagged with what the template it came from would do:
+# It can be changed while the server runs -- by hand, or from the owner's
+# Settings screen, which edits only the values it changes and leaves every
+# comment where it is. The server checks this file every two seconds; an
+# edit that does not validate is reported and ignored, and the server keeps
+# running on the last good version. Each key is tagged:
 #
-#   [live]      could take effect while the server runs (Rook: on restart)
-#   [restart]   takes effect when the server restarts
+#   [live]      takes effect within seconds of saving
+#   [restart]   saved now, takes effect when the server restarts
 #   [scripts]   read by docker/run.sh or scripts/build.sh, not the server
 #
 # Where it is read from, first match wins:
@@ -53,7 +55,9 @@
 # An unknown key is an error, not a silently ignored typo.
 
 app:
-  # Shown in the page title and the startup log. [restart]
+  # The app's name where the server needs one: the brand icon and the web
+  # manifest, the startup log, backups, and the MCP server's name. The page
+  # title is not this: it is app.title in language.yaml. [restart]
   name: "Rook"
 
   # Where this app's source lives, e.g. https://github.com/you/app -- just the
@@ -67,6 +71,23 @@ app:
   # One line on what this app is for, shown on the About screen. [live]
   description: ""
 
+  # The app's color: its icon, and the main color of the Mono theme. Empty
+  # picks one of app.look's colors from app.name, the same one every time;
+  # set #rrggbb to choose. [live]
+  accent: ""
+
+  # The letters on the app's icon. Empty takes them from app.name: the first
+  # letters of its first two words ("TodoBoard" and "Todo board" are TB).
+  # One to three letters or digits. To use a logo instead, put a square
+  # static/icon.png (512px or larger) in place. [live]
+  initials: ""
+
+  # How the app looks: style1 or style2. [live]
+  look: "style1"
+
+  # Adds About to the menu: the description above, the version, the source
+  # repository and the API reference. [live]
+  show_about: false
 
 server:
   # 127.0.0.1 answers only this machine, which is what a development run and
@@ -76,7 +97,8 @@ server:
   # container, which always listens on 0.0.0.0 (what is reachable from
   # outside is docker.bind_address). [restart]
   host: 127.0.0.1
-  # Rook's own port, so it can run beside the other local projects. [restart]
+  # scaffold.py replaces 8080 with a random free port, different per project,
+  # so several projects can run on this machine at once. [restart]
   port: 9384
 
   # The address people open this at, e.g. https://app.example.com -- just the
@@ -107,9 +129,10 @@ server:
   # over http, so login appears to succeed and then does nothing. Also turns
   # HSTS on. [live]
   secure_cookies: true
-  # Browsers share cookies across every port on a host, so two local
-  # projects with the same name log each other out. Rook has always used
-  # "session", and changing it signs everyone out. [restart]
+  # Named per project: browsers share cookies across every port on a host,
+  # so two local projects both using "session" would log each other out.
+  # Changing it signs everyone out. [restart]
+  # Rook has always used "session", and changing it signs everyone out.
   cookie_name: session
 
   # The app runs behind Cloudflare Tunnel: cloudflared on the host, the app
@@ -190,7 +213,7 @@ server:
 # an invite is usually sent by text and opened hours later.
 auth:
   session_ttl_seconds: 7776000     # 90 days
-  session_max_age_seconds: 31536000 # 365 days -- Rook does not extend a sign-in in use yet, so a session ends at session_ttl_seconds
+  session_max_age_seconds: 31536000 # 365 days
   login_token_ttl_seconds: 259200  # 3 days
   multi_use_login_token_ttl_seconds: 604800 # 7 days
 
@@ -213,7 +236,21 @@ auth:
   signin_pin: true
 
 
+  # Two-factor sign-in with an authenticator app, which each person turns on
+  # for themselves. It is asked for on every browser sign-in -- password,
+  # login link, and invite link -- never for an API key. false stops offering
+  # it and stops asking for it, so accounts that turned it on then sign in
+  # without a code; the secrets stay, so switching it back on restores them.
+  # [live]
+  two_factor: true
 
+  # Invite links: one link a whole group can join through, and the PINs that
+  # guard a name on it. false hides the Invite links and PIN screens and makes
+  # /join and every invite route answer 404, so a link already handed out stops
+  # working, and someone who only ever signed in through one needs a login link
+  # meanwhile. The links and PINs stay, so switching it back on restores them.
+  # [live]
+  invite_links: true
 
 # The activity log: every request, every sign-in and admin action, and what
 # people do on the page (see static/js/track.js). Only the owner can read it,
@@ -229,6 +266,18 @@ logs:
   static_assets: false             # also log requests for /js, /css, /vendor files
   ui_clicks: true                  # log every click; screen changes, submits and errors always are
   echo: true                       # print a one-line summary of each request to stdout
+
+# Instances: one server hosting several closed worlds of the same app, each
+# with its own accounts, data and files, none aware of the others. The owner
+# manages them on the Instances screen. These are the defaults every instance
+# gets; the owner can set each one's own limits there. 0 means no limit.
+instances:
+  owner_two_factor_required: true  # [live] the owner needs 2FA before a second instance or a control key
+  purge_after_days: 30             # [live] an archived instance can be restored this long, then it is deleted
+  max_open: 64                     # [restart] instance databases held open at once
+  default_max_accounts: 0          # [live]
+  default_storage_bytes: 0         # [live]
+  default_requests_per_minute: 0   # [live]
 
 
 

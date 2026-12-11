@@ -39,6 +39,7 @@ import (
 	runtime "runtime"
 	strings "strings"
 	time "time"
+	unicode "unicode"
 
 	yaml "gopkg.in/yaml.v3"
 )
@@ -57,8 +58,18 @@ const (
 	ConfigDirName     = "config"
 	ConfigFileName    = "config.yaml"
 	DatabaseFileName  = "app.db"
+	// ControlFileName and InstancesDirName are the layout since instances:
+	// control.db, and instances/<iid>/app.db beneath it. DatabaseFileName is
+	// the single top-level file from before.
+	ControlFileName   = "control.db"
+	InstancesDirName  = "instances"
 	ControlSocketName = "control.sock"
 	StorageDirName    = "storage"
+	// FilesDirName is inside storage, so backups carry finished files.
+	FilesDirName      = "files"
+	// UploadsDirName is beside storage, not in it: a half-sent file is not
+	// worth a backup, and is still changing while one runs.
+	UploadsDirName    = "uploads"
 	LogsDirName       = "logs"
 	BackupsDirName    = "backups"
 	LanguageFileName  = "language.yaml"
@@ -105,6 +116,7 @@ type File struct {
 	Server ServerSection `yaml:"server"`
 	Auth   AuthSection   `yaml:"auth"`
 	Logs   LogsSection   `yaml:"logs"`
+	Instances InstancesSection `yaml:"instances"`
 	Game   GameSection   `yaml:"game"`
 	Docker DockerSection `yaml:"docker"`
 	Build  BuildSection  `yaml:"build"`
@@ -114,6 +126,10 @@ type AppSection struct {
 	Name        string `yaml:"name"`
 	Repo        string `yaml:"repo"`
 	Description string `yaml:"description"`
+	Accent      string `yaml:"accent"`
+	Initials    string `yaml:"initials"`
+	Look        string `yaml:"look"`
+	ShowAbout   bool   `yaml:"show_about"`
 }
 
 type ServerSection struct {
@@ -149,6 +165,10 @@ type AuthSection struct {
 	MultiUseLoginTokenTTLSeconds int `yaml:"multi_use_login_token_ttl_seconds"`
 	APIKeys              bool `yaml:"api_keys"`
 	APIKeyTTLSeconds     int  `yaml:"api_key_ttl_seconds"`
+	TwoFactor            bool `yaml:"two_factor"`
+	InviteLinks          bool `yaml:"invite_links"`
+	// SigninPin is Rook's: whether players may set a Sign-in PIN, asked for
+	// before someone picks their name from a shared link on a new device.
 	SigninPin            bool `yaml:"signin_pin"`
 }
 
@@ -163,10 +183,6 @@ type LogsSection struct {
 	Echo              bool `yaml:"echo"`
 }
 
-
-
-
-
 // GameSection is Rook's own: the card tables.
 type GameSection struct {
 	EventStreamSeconds  int    `yaml:"event_stream_seconds"`
@@ -179,6 +195,22 @@ type GameSection struct {
 // DefaultBotNamesFile is game.bot_names_file's default. When it is left at
 // this and the file is not on disk, the copy in the binary is used.
 const DefaultBotNamesFile = "misc/biblical-persons.csv"
+
+// InstancesSection is config.yaml's instances section: the defaults every
+// instance in this server gets, and how the owner's side is guarded (spec
+// 14-instances.md).
+type InstancesSection struct {
+	OwnerTwoFactorRequired   bool  `yaml:"owner_two_factor_required"`
+	PurgeAfterDays           int   `yaml:"purge_after_days"`
+	MaxOpen                  int   `yaml:"max_open"`
+	DefaultMaxAccounts       int   `yaml:"default_max_accounts"`
+	DefaultStorageBytes      int   `yaml:"default_storage_bytes"`
+	DefaultRequestsPerMinute int   `yaml:"default_requests_per_minute"`
+}
+
+
+
+
 
 type DockerSection struct {
 	Image       string `yaml:"image"`
@@ -311,11 +343,14 @@ type Config struct {
 	// Turning it off stops existing keys from authenticating too -- the rows
 	// stay, so switching it back on restores them.
 	APIKeysEnabled bool
-
-	// SigninPinEnabled decides whether players can set a Sign-in PIN and
-	// whether one is asked for when claiming an account from a sign-up
-	// link. Off keeps the stored PINs, so switching it back restores them.
-	SigninPinEnabled bool
+	// TwoFactorEnabled decides whether 2FA is offered and asked for. Off keeps
+	// the secrets, the same way.
+	TwoFactorEnabled bool
+	// InviteLinksEnabled decides whether /join and every invite route answer,
+	// and whether a PIN can be set. Off keeps the links and PINs, the same way.
+	InviteLinksEnabled bool
+	// SigninPinOff is auth.signin_pin: false: players cannot set a Sign-in PIN (Rook). Off is the odd case, so the zero value leaves PINs on.
+	SigninPinOff bool
 
 	// APIKeyTTL is how long a new key lasts when the request does not say.
 	// The default is bounded so that a forgotten key eventually stops being
@@ -342,6 +377,14 @@ type Config struct {
 	Repo string
 	// Description is app.description.
 	Description string
+	// Accent and Initials are app.accent and app.initials as written: empty
+	// means worked out from the name (server/brand). Look is app.look:
+	// style1 or style2, empty meaning style1.
+	Accent   string
+	Initials string
+	Look     string
+	// ShowAbout is app.show_about: About in the menu.
+	ShowAbout bool
 
 	// RateLimitSignInMax is the separate budget for signing in and joining.
 	RateLimitSignInMax int
@@ -362,25 +405,25 @@ type Config struct {
 
 	// Backups is the scheduled backup's settings; see server/backup.
 	Backups BackupsConfig
+	// Instances is config.yaml's instances section, resolved; see
+	// server/instances.
+	Instances InstancesConfig
 
-	// The card tables (config.yaml's game section).
-	//
-	// EventStreamLifetime is how long one lobby or table stream stays open;
-	// BotDelay the pause before a computer player moves; TableRetention how
-	// long an idle finished table is kept; MaxTables the most open at once.
-	// BotNamesFile is the names CSV, resolved against the project directory;
-	// BotNamesFileIsDefault says it was left at DefaultBotNamesFile, which is
-	// what lets a missing file fall back to the embedded copy.
+	// Rook's card tables (game section). EventStreamLifetime is how long one
+	// lobby or table stream stays open; BotDelay the pause before a computer
+	// player moves; TableRetention how long an idle finished table is kept;
+	// MaxTables the most open at once in one instance. BotNamesFile is the
+	// names CSV, resolved against the project directory; BotNamesFileIsDefault
+	// says it was left at DefaultBotNamesFile, which is what lets the copy in
+	// the binary stand in for a missing file.
 	EventStreamLifetime   time.Duration
 	BotDelay              time.Duration
 	TableRetention        time.Duration
 	MaxTables             int
 	BotNamesFile          string
 	BotNamesFileIsDefault bool
-
 	// SecretAdopted names the older file the key was copied from when this
-	// run found secret.key missing but Rook's earlier layout had one (see
-	// adoptLegacySecret). Empty otherwise.
+	// run found none in config/ (Rook kept secret.key beside its database).
 	SecretAdopted string
 
 	// file and raw are what this was built from, for NewHolder.
@@ -419,6 +462,17 @@ var ErrRotationPending = errors.New( "a key rotation was cut short -- run docker
 
 
 
+
+// InstancesConfig is config.yaml's instances section, resolved. Zero in a
+// Default* limit means no limit.
+type InstancesConfig struct {
+	OwnerTwoFactorRequired   bool
+	PurgeAfter               time.Duration
+	MaxOpen                  int
+	DefaultMaxAccounts       int
+	DefaultStorageBytes      int64
+	DefaultRequestsPerMinute int
+}
 
 // BackupsConfig is config.yaml's backups section, resolved. Dir is where every
 // backup goes unless `manage backup -out` says otherwise (<app_dir>/backups,
@@ -484,16 +538,26 @@ func Locate() ( path string , exists bool ) {
 		path = absolute
 	}
 	exists = isFile( path )
-	// Rook's older layout kept a flat config.yaml beside the database. In a
-	// checkout that file is not this one: report ./config/config.yaml as
-	// missing, so scripts/run.sh writes it, rather than failing on the old one.
-	if exists && isDir( ConfigDirName ) {
-		if raw , read_err := os.ReadFile( path ); read_err == nil && isLegacyFlat( raw ) {
-			if local , abs_err := filepath.Abs( filepath.Join( ConfigDirName , ConfigFileName ) ); abs_err == nil {
-				path , exists = local , false
-			}
+	return
+}
+
+// hasData reports whether app_dir holds data that a new secret key could not
+// read: the legacy top-level database, control.db, or any entry under
+// instances/. found names what it saw, for the error message.
+func hasData( app_dir string , database_path string ) ( found string , result bool ) {
+	control := filepath.Join( app_dir , ControlFileName )
+	instances := filepath.Join( app_dir , InstancesDirName )
+	switch {
+	case isFile( database_path ):
+		found = database_path
+	case isFile( control ):
+		found = control
+	default:
+		if entries , err := os.ReadDir( instances ); err == nil && len( entries ) > 0 {
+			found = instances
 		}
 	}
+	result = found != ""
 	return
 }
 
@@ -578,30 +642,7 @@ func Parse( raw []byte , label string ) ( file *File , err error ) {
 func ReadFile( path string ) ( file *File , err error ) {
 	raw , err := os.ReadFile( path )
 	if err != nil { return }
-	if isLegacyFlat( raw ) {
-		err = fmt.Errorf( "%s is an older Rook config.yaml (flat keys like port: and bot_delay_ms:, no sections).\n"+
-			"  Rook now reads config/config.yaml in a checkout -- scripts/run.sh writes one on its first run --\n"+
-			"  or this file rewritten in the sectioned layout of config/config.example.yaml" , path )
-		return
-	}
 	file , err = Parse( raw , path )
-	return
-}
-
-// isLegacyFlat is true for the config.yaml Rook read before it had sections:
-// every key at the top level, read beside the database in ~/.config/rook/.
-func isLegacyFlat( raw []byte ) ( result bool ) {
-	top := map[string]any{}
-	if yaml.Unmarshal( raw , &top ) != nil { return }
-	for _ , section := range []string{ "app" , "server" , "auth" , "logs" , "game" , "docker" , "build" } {
-		if _ , found := top[ section ]; found { return }
-	}
-	for _ , flat := range []string{ "port" , "host" , "secure_cookies" , "bot_delay_ms" , "session_ttl_seconds" , "encrypt_at_rest" } {
-		if _ , found := top[ flat ]; found {
-			result = true
-			return
-		}
-	}
 	return
 }
 
@@ -679,6 +720,9 @@ func ( file *File ) Validate() ( err error ) {
 	check( validRepo( file.App.Repo ) ,
 		"app.repo %q must be empty or a repository address like https://github.com/you/app (https, no query)" , file.App.Repo )
 	check( len( file.App.Description ) <= 500 , "app.description must be 500 characters or fewer" )
+	check( validAccent( file.App.Accent ) , "app.accent %q must be empty or a color like #4338ca" , file.App.Accent )
+	check( validInitials( file.App.Initials ) , "app.initials %q must be empty or one to three letters or digits" , file.App.Initials )
+	check( file.App.Look == "" || file.App.Look == "style1" || file.App.Look == "style2" , "app.look %q must be style1 or style2" , file.App.Look )
 
 	server := file.Server
 	check( strings.TrimSpace( server.Host ) != "" , "server.host must not be empty" )
@@ -721,6 +765,12 @@ func ( file *File ) Validate() ( err error ) {
 	check( game.MaxTables >= 1 , "game.max_tables must be positive" )
 	check( strings.TrimSpace( game.BotNamesFile ) != "" , "game.bot_names_file must not be empty" )
 
+	instances := file.Instances
+	check( instances.PurgeAfterDays >= 1 , "instances.purge_after_days must be at least 1, got %d" , instances.PurgeAfterDays )
+	check( instances.MaxOpen >= 1 , "instances.max_open must be at least 1, got %d" , instances.MaxOpen )
+	check( instances.DefaultMaxAccounts >= 0 , "instances.default_max_accounts must be 0 (no limit) or more" )
+	check( instances.DefaultStorageBytes >= 0 , "instances.default_storage_bytes must be 0 (no limit) or more" )
+	check( instances.DefaultRequestsPerMinute >= 0 , "instances.default_requests_per_minute must be 0 (no limit) or more" )
 
 	docker := file.Docker
 	check( imagePattern.MatchString( docker.Image ) , "docker.image %q is not a valid lowercase image name" , docker.Image )
@@ -814,6 +864,30 @@ func validRepo( value string ) ( result bool ) {
 	result = err == nil && parsed.Scheme == "https" && parsed.Host != "" &&
 		parsed.RawQuery == "" && parsed.Fragment == "" && parsed.User == nil &&
 		strings.ContainsAny( value , " \n\r\t\"<>" ) == false
+	return
+}
+
+// validAccent is brand.ValidAccent, here because server/brand imports this
+// package: empty, or #rrggbb.
+func validAccent( value string ) ( result bool ) {
+	if value == "" { return true }
+	if len( value ) != 7 || value[ 0 ] != '#' { return }
+	for _ , char := range strings.ToLower( value[ 1: ] ) {
+		if strings.ContainsRune( "0123456789abcdef" , char ) == false { return }
+	}
+	result = true
+	return
+}
+
+// validInitials is brand.ValidInitials: empty, or one to three letters or
+// digits.
+func validInitials( value string ) ( result bool ) {
+	runes := []rune( value )
+	if len( runes ) > 3 { return }
+	for _ , char := range runes {
+		if unicode.IsLetter( char ) == false && unicode.IsDigit( char ) == false { return }
+	}
+	result = true
 	return
 }
 
@@ -946,13 +1020,6 @@ func WriteNew( path string ) ( secret_created bool , err error ) {
 	if err != nil { return }
 	secret_path := SecretPathFor( path )
 	if isFile( secret_path ) {
-		return
-	}
-	// An existing Rook install keeps its key (see adoptLegacySecret). The
-	// app directory is the one this new file names: the default, since a new
-	// file sets no server.app_dir.
-	if adopted , adopt_err := adoptLegacySecret( secret_path , DefaultAppDir() ); adopt_err != nil || adopted != "" {
-		err = adopt_err
 		return
 	}
 	if err = WriteSecret( secret_path , GenerateSecret() ); err != nil { return }
@@ -1090,12 +1157,24 @@ func build( file *File , path string , paths Paths , secret_key string ) ( cfg *
 		MultiUseLoginTokenTTL: seconds( file.Auth.MultiUseLoginTokenTTLSeconds ),
 
 		APIKeysEnabled: file.Auth.APIKeys,
-		SigninPinEnabled: file.Auth.SigninPin,
+		TwoFactorEnabled: file.Auth.TwoFactor,
+		InviteLinksEnabled: file.Auth.InviteLinks,
+		SigninPinOff: file.Auth.SigninPin == false,
+		EventStreamLifetime:   seconds( file.Game.EventStreamSeconds ),
+		BotDelay:              time.Duration( file.Game.BotDelayMS ) * time.Millisecond,
+		TableRetention:        time.Duration( file.Game.TableRetentionHours ) * time.Hour,
+		MaxTables:             file.Game.MaxTables,
+		BotNamesFile:          resolvePath( paths.ProjectDir , file.Game.BotNamesFile ),
+		BotNamesFileIsDefault: filepath.Clean( file.Game.BotNamesFile ) == filepath.Clean( DefaultBotNamesFile ),
 		APIKeyTTL:      seconds( file.Auth.APIKeyTTLSeconds ),
 		Announcement:   file.Server.Announcement,
 		LiveReload:     file.Server.LiveReload,
 		Repo:           cleanRepo( file.App.Repo ),
 		Description:    file.App.Description,
+		Accent:         file.App.Accent,
+		Initials:       file.App.Initials,
+		Look:           file.App.Look,
+		ShowAbout:      file.App.ShowAbout,
 
 		SecretKey:     secret_key,
 		EncryptAtRest: file.Server.EncryptAtRest,
@@ -1121,16 +1200,17 @@ func build( file *File , path string , paths Paths , secret_key string ) ( cfg *
 			Echo:              file.Logs.Echo,
 		},
 
+		Instances: InstancesConfig{
+			OwnerTwoFactorRequired:   file.Instances.OwnerTwoFactorRequired,
+			PurgeAfter:               time.Duration( file.Instances.PurgeAfterDays ) * 24 * time.Hour,
+			MaxOpen:                  file.Instances.MaxOpen,
+			DefaultMaxAccounts:       file.Instances.DefaultMaxAccounts,
+			DefaultStorageBytes:      int64( file.Instances.DefaultStorageBytes ),
+			DefaultRequestsPerMinute: file.Instances.DefaultRequestsPerMinute,
+		},
 		Backups: BackupsConfig{
 			Dir:      filepath.Join( paths.AppDir , BackupsDirName ),
 		},
-
-		EventStreamLifetime:   seconds( file.Game.EventStreamSeconds ),
-		BotDelay:              time.Duration( file.Game.BotDelayMS ) * time.Millisecond,
-		TableRetention:        time.Duration( file.Game.TableRetentionHours ) * time.Hour,
-		MaxTables:             file.Game.MaxTables,
-		BotNamesFile:          resolvePath( paths.ProjectDir , file.Game.BotNamesFile ),
-		BotNamesFileIsDefault: filepath.Clean( file.Game.BotNamesFile ) == filepath.Clean( DefaultBotNamesFile ),
 
 		file: file,
 	}

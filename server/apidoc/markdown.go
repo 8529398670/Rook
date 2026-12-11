@@ -421,13 +421,11 @@ func who( op map[string]any ) ( text string ) {
 	default:
 		text = "API key only"
 	}
-	if owner_only , _ := op[ "x-owner-only" ].( bool ); owner_only {
-		text += ", the owner"
-		return
-	}
 	switch str( op[ "x-required-role" ] ) {
 	case "admin":
 		text += ", admins"
+	case "instance_admin":
+		text += ", instance admins and the owner"
 	case "owner":
 		text += ", the owner"
 	default:

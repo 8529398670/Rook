@@ -106,7 +106,7 @@ const Links = {
     if ( this.linksReady ) return;
     this.linksReady = true;
     this.showMaker = me.role === "admin";
-    this.isOwner = !!me.owner;
+    this.isOwner = me.role === "admin" || me.role === "instance_admin";
     Dom.show( Dom.get( "signup-links-panel" ) , true );
     Dom.show( Dom.get( "signup-links-by-head" ) , this.showMaker );
     Dom.get( "signup-link-form" ).addEventListener( "submit" , this.onCreate.bind( this ) );

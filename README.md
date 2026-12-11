@@ -77,7 +77,7 @@ It prints a whole link (`http://127.0.0.1:9384/login/...`), from the local serve
 
 > Over plain `http://localhost`, set `server.secure_cookies: false` in `config/config.yaml`. Browsers silently drop a Secure cookie on http, so the login appears to succeed and then does nothing. `scripts/run.sh` warns about this.
 
-The database lives in the app directory, `~/.config/rook/` unless `server.app_dir` says otherwise: `app.db`, `storage/` and the activity log in `logs/`. Back up the app directory and `config/secret.key` together: the database is encrypted at rest, and losing the key makes it unreadable.
+The data lives in the app directory, `~/.config/rook/` unless `server.app_dir` says otherwise: `control.db`, one folder per instance under `instances/`, and the activity log in `logs/`. Back up the app directory and `config/secret.key` together: the database is encrypted at rest, and losing the key makes it unreadable.
 
 ## Building and deploying
 
@@ -105,17 +105,25 @@ The commands are:
 
 | Command | What it does |
 |---|---|
-| `bootstrap-admin -name "Ada"` | create the first admin and a login link (`-force` makes another when one exists) |
-| `create-login -name "Grace" -role user` | create an account and a login link |
+| `list-instances` | id, name, status of every instance |
+| `migrate-instances [--dry-run]` | move a server from before instances into one (server stopped) |
+| `bootstrap-admin -name "Ada"` | create the owner (the control account) and a login link |
+| `create-login -name "Grace" -role user [-uses 5] [-expires 7d]` | create an account and a login link |
 | `reissue-login -user-id 3` | a fresh login link for an existing account |
 | `list-users` | id, name, role, status |
-| `set-disabled -user-id 3 -disabled=true` | disable or re-enable an account |
+| `set-disabled -user-id 3 [-enable]` | disable an account, or turn it back on |
 | `revoke-access -user-id 3` | end every session, login link and API key |
+| `reset-2fa -user-id 3` | take two-factor sign-in off an account |
+| `delete-user -user-id 3 -yes` | remove an account for good |
 | `list-keys [-user-id 3]` | API keys, whose they are, when last used |
 | `create-key -user-id 3 -name "CI" [-role user] [-days 90]` | make an API key (`-days 0` never expires) |
 | `revoke-key -key-id abc123` | stop one API key now |
-| `portal-connect [-name ProjectPortal] [-days 365]` | ProjectPortal's service account and its admin key |
+| `create-invite -user-id 1 -label "Book club" [-uses 10] [-days 30]` | a sign-up link a group can join through |
+| `portal-connect [-name ProjectPortal] [-days 365]` | ProjectPortal's control key |
+| `backup [-out path]` | one file with the databases, config.yaml and storage, safe while running |
 | `paths` | where the app keeps its state |
+
+The account commands take `--instance <id>` once there is more than one instance; `--instance c` is the owner's own account.
 
 The binary also answers `config check` (validate `config/config.yaml` and the key), `config set <section.key> <value>` (change one setting), `config init`, `config secret`, `config migrate`, `config shell server` (every resolved path and the URL), `config example` (rewrite `config/config.example.yaml` from the defaults), `health` and `version`.
 
@@ -286,18 +294,19 @@ The tests use fixed seeds so failures can be reproduced. That code never runs in
 - **Where you're signed in:** Settings → Account lists every device signed in to your account, with when it was last seen, and signs out any of them (or every one but this).
 
 **The menu**
-- The ☰ button beside the lobby's logo opens the sidebar: the lobby, Game history, Info (rules & strategy), Invites (for anyone allowed to invite), and each part of Settings, which for the owner adds Admin (players, game settings, everyone's API keys) and Logs. On a wide screen it stays open beside the lobby once opened (remembered in this browser); on a phone it slides in over the page.
+- The ☰ button beside the lobby's logo opens the sidebar: the lobby, Game history, Info (rules & strategy), Invites (for anyone allowed to invite), and each part of Settings, which for the owner and instance admins adds Admin (players, game settings, everyone's API keys) and Logs, and for the owner's seat a way back to the owner console. On a wide screen it stays open beside the lobby once opened (remembered in this browser); on a phone it slides in over the page.
 
 **Roles and permissions**
-- Three roles: **admin**, **user**, and **viewer** (reads what a user may, changes nothing).
-- The **owner** is the account the server was set up with. It always stays an admin and manages players and app-wide settings.
-- Through the API (`/api/admin/users...`), any admin may run players' accounts: make them, send login links, change roles, disable, revoke, delete. That is how ProjectPortal works, through an admin account of its own. Nobody but the owner touches the owner's account or another admin's. Game settings, everyone's API keys, the logs, deleting a finished game and deleting a sign-up link stay the owner's alone.
+- Rook runs on the go-webserver `instances` layout: `control.db` holds the **owner**'s own account, and each card room is an instance with its own database (`instances/<id>/app.db`), tables, chat and bots. A server from before instances moves into one instance, "Default", on its first start (`manage migrate-instances --dry-run` shows what would move).
+- The ladder: **owner** > **instance admin** (the owner appoints them) > **admin** > **user** > **viewer** (reads what a user may, changes nothing). Nobody acts on the owner; only the owner on an instance admin; only the owner or an instance admin on an admin; any admin on a player.
+- The owner signs in to the **owner console** (the control session: instances, two-factor sign-in, ProjectPortal, logs, jobs) through a control login link: `scripts/run.sh manage --instance c reissue-login -user-id 1` (in Docker, `docker exec rook /app/server manage --instance c reissue-login -user-id 1`). The owner also has a seat in each instance (in the moved "Default", the account that used to be the superadmin), which plays like any admin.
+- Through the API (`/api/admin/users...`), any admin may run players' accounts: make them, send login links, set their powers, disable, revoke, delete. That is how ProjectPortal works. Game settings, everyone's API keys, the logs, deleting a finished game and editing anyone's chat line are the owner's and the instance admins'.
 - Admins can see every hand while watching (everyone watching can too, if that is switched on for the table or the app), and step through any game's history.
 - Per-player powers: **Can invite**, **Hints**, **Undo** (step back and forth through moves) and **Reshuffle**. Hints, undo and reshuffle also need the matching switch on at the table, which its creator sets and which starts off.
-- **Game settings** (owner only): the Rook rules, the pause after a trick, whether watchers see every hand, turning global or table chat off, letting join links sign people up, random bot names, and what new players start with (their powers, their three bot levels, and display extras).
+- **Game settings** (owner and instance admins): the Rook rules, the pause after a trick, whether watchers see every hand, turning global or table chat off, letting join links sign people up, random bot names, and what new players start with (their powers, their three bot levels, and display extras).
 
 **ProjectPortal**
-- The owner can connect ProjectPortal from Settings, or with `manage portal-connect`. That makes a service account (API keys only, no sign-in) with an admin key ProjectPortal uses to run accounts and, if the owner allows it, to sign the owner in.
+- The owner connects ProjectPortal from the owner console: sign in there, turn on two-factor sign-in under Account, then press **Connect** on the ProjectPortal card. That makes a control key (`c.…`) to paste into ProjectPortal → Control apps. `manage portal-connect` does the same from the command line.
 
 **API keys**
 - A key carries a role (admin, user or viewer), and never outranks the account that owns it. Keys last 90 days by default (`auth.api_key_ttl_seconds`).

@@ -28,7 +28,7 @@ rem
 rem   scripts\login.bat                                  owner's login link
 rem   scripts\run.bat manage list-users
 rem   scripts\run.bat manage create-login -name "Grace" -role user
-rem   scripts\run.bat manage reissue-login -user-id 3
+rem   scripts\run.bat manage create-invite -user-id 1 -label "Book club"
 rem   scripts\run.bat manage create-key -user-id 1 -name "CI"
 rem   scripts\run.bat manage paths                       where the state lives
 rem   scripts\run.bat config check
@@ -92,7 +92,13 @@ set "VERSION=dev"
 set "COMMIT=unknown"
 for /f "delims=" %%v in ('powershell -NoProfile -Command "(Get-Date).ToUniversalTime().ToString('yyyy.MM.dd-HHmm')" 2^>nul') do set "VERSION=%%v"
 for /f "delims=" %%c in ('git rev-parse --short HEAD 2^>nul') do set "COMMIT=%%c"
-go build -buildvcs=false -trimpath -ldflags "-X main.version=%VERSION% -X main.commit=%COMMIT%" -o "%BUILT%" .
+rem The skill and commit this app was scaffolded from, for /api/me, read from
+rem .skill-origin.yaml as scripts/lib.sh does. Both stay empty without the file.
+set "SKILL="
+set "SKILL_COMMIT="
+for /f "usebackq tokens=1,* delims=: " %%a in (`findstr /b /c:"skill:" .skill-origin.yaml 2^>nul`) do set "SKILL=%%~b"
+for /f "usebackq tokens=1,* delims=: " %%a in (`findstr /b /c:"commit:" .skill-origin.yaml 2^>nul`) do set "SKILL_COMMIT=%%~b"
+go build -buildvcs=false -trimpath -ldflags "-X main.version=%VERSION% -X main.commit=%COMMIT% -X main.skill=%SKILL% -X main.skillCommit=%SKILL_COMMIT%" -o "%BUILT%" .
 if not errorlevel 1 goto built
 echo.
 echo ERROR: the build failed (above). Nothing was stopped or started.

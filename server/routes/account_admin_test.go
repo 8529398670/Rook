@@ -2,90 +2,77 @@ package routes
 
 import (
 	http "net/http"
-	strings "strings"
 	testing "testing"
+	time "time"
+
+	fiber "github.com/gofiber/fiber/v3"
 
 	models "rook/server/models"
 )
 
-// A second admin -- the account the project portal works through -- runs
-// other people's accounts the way the owner does, but never touches the
-// owner's account or another admin's (RequireAccountAdmin). What is the
-// owner's alone stays so.
+// Rook's player powers (can-hint, can-undo, can-reshuffle, can-invite,
+// avatar) are account routes on the template's ladder (RequireAccountAdmin):
+// a second admin -- the account the project portal works through -- sets them
+// on players, never on the owner's seat or another admin. Game settings are
+// the owner's or an instance admin's (RequireInstanceAdmin).
 
-func TestASecondAdminsKeyServesThePortal( t *testing.T ) {
-	app , store , _ := keyTestApp( t )
-	ownerKey( t , store )
-	_ , portal , _ := keyFor( t , store , "ProjectPortal" , models.RoleAdmin , false )
+var playerPowers = map[ string ]fiber.Map{
+	"can-hint":      { "can_hint": true },
+	"can-undo":      { "can_undo": true },
+	"can-reshuffle": { "can_reshuffle": true },
+	"can-invite":    { "can_invite": true },
+	"avatar":        { "icon": "" , "color": "" },
+}
 
-	status , reply := callWithKey( t , app , portal , http.MethodPost , "/api/admin/users" ,
-		map[string]any{ "display_name": "Cy" , "role": "user" , "max_uses": 1 , "expires_in_minutes": 15 } )
-	if status != http.StatusCreated { t.Fatalf( "create user: %d %v" , status , reply ) }
-	user := "/api/admin/users/" + jsonNumber( reply[ "user_id" ].( float64 ) )
-
-	status , reply = callWithKey( t , app , portal , http.MethodPost , user + "/reissue-login" , portalLinkRequest )
-	if status != http.StatusOK || strings.HasPrefix( reply[ "login_path" ].( string ) , "/login/" ) == false {
-		t.Fatalf( "reissue: %d %v" , status , reply )
-	}
-	if status , reply = callWithKey( t , app , portal , http.MethodGet , "/api/admin/users?limit=200&offset=0" , nil ); status != http.StatusOK {
-		t.Fatalf( "list users: %d %v" , status , reply )
-	}
-	for _ , each := range []struct{ action string ; body map[string]any }{
-		{ "role" , map[string]any{ "role": "viewer" } },
-		{ "disabled" , map[string]any{ "disabled": true } },
-		{ "disabled" , map[string]any{ "disabled": false } },
-		{ "revoke-access" , map[string]any{} },
-		{ "can-hint" , map[string]any{ "can_hint": true } },
-		{ "delete" , map[string]any{} },
-	} {
-		if status , reply := callWithKey( t , app , portal , http.MethodPost , user + "/" + each.action , each.body ); status != http.StatusOK {
-			t.Fatalf( "%s on a player: %d %v" , each.action , status , reply )
+func TestASecondAdminSetsAPlayersPowers( t *testing.T ) {
+	fixture := newAuthFixture( t )
+	admin , err := models.CreateUser( fixture.store , "Pia" , models.RoleAdmin )
+	if err != nil { t.Fatal( err ) }
+	key , _ , err := models.IssueAPIKey( fixture.store , admin.ID , "portal" , models.RoleAdmin , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	for action , body := range playerPowers {
+		if status , reply := fixture.withKey( t , key , http.MethodPost , userPath( fixture.alice , action ) , body ); status != fiber.StatusOK {
+			t.Fatalf( "%s on a player: %d %v" , action , status , reply )
 		}
+	}
+	alice , err := models.GetUser( fixture.store , fixture.alice.ID )
+	if err != nil { t.Fatal( err ) }
+	if alice.CanHint == false || alice.CanUndo == false || alice.CanReshuffle == false || alice.CanInvite == false {
+		t.Fatalf( "the powers did not stick: %+v" , alice )
 	}
 }
 
 func TestASecondAdminLeavesTheOwnerAndOtherAdminsAlone( t *testing.T ) {
-	app , store , _ := keyTestApp( t )
-	owner , owner_key , _ := ownerKey( t , store )
-	_ , portal , _ := keyFor( t , store , "ProjectPortal" , models.RoleAdmin , false )
-	peer , _ , _ := keyFor( t , store , "Pia" , models.RoleAdmin , false )
-
-	for _ , target := range []*models.User{ owner , peer } {
-		path := "/api/admin/users/" + jsonNumber( float64( target.ID ) )
-		for action , body := range map[string]map[string]any{
-			"reissue-login": portalLinkRequest,
-			"revoke-access": {},
-			"role":          { "role": "user" },
-			"rename":        { "display_name": "X" },
-			"can-undo":      { "can_undo": true },
-			"disabled":      { "disabled": true },
-		} {
-			if status , reply := callWithKey( t , app , portal , http.MethodPost , path + "/" + action , body ); status != http.StatusForbidden {
+	fixture := newAuthFixture( t )
+	admin , err := models.CreateUser( fixture.store , "Pia" , models.RoleAdmin )
+	if err != nil { t.Fatal( err ) }
+	peer , err := models.CreateUser( fixture.store , "Pat" , models.RoleAdmin )
+	if err != nil { t.Fatal( err ) }
+	key , _ , err := models.IssueAPIKey( fixture.store , admin.ID , "portal" , models.RoleAdmin , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	for _ , target := range []*models.User{ fixture.owner , peer } {
+		for action , body := range playerPowers {
+			if status , reply := fixture.withKey( t , key , http.MethodPost , userPath( target , action ) , body ); status != fiber.StatusForbidden {
 				t.Fatalf( "a second admin's %s on %s: %d %v, want 403" , action , target.DisplayName , status , reply )
 			}
 		}
 	}
 
-	// The owner still runs other admins' accounts.
-	status , reply := callWithKey( t , app , owner_key , http.MethodPost ,
-		"/api/admin/users/" + jsonNumber( float64( peer.ID ) ) + "/reissue-login" , portalLinkRequest )
-	if status != http.StatusOK { t.Fatalf( "the owner reissuing an admin's link: %d %v" , status , reply ) }
-
-	// Game settings and the account keys stay the owner's.
-	if status , reply := callWithKey( t , app , portal , http.MethodGet , "/api/admin/settings" , nil ); status != http.StatusForbidden {
-		t.Fatalf( "a second admin reading game settings: %d %v, want 403" , status , reply )
+	// Game settings are not a second admin's: the route is not there for them.
+	if status , reply := fixture.withKey( t , key , http.MethodGet , "/api/admin/settings" , nil ); status != fiber.StatusNotFound {
+		t.Fatalf( "a second admin reading game settings: %d %v, want 404" , status , reply )
 	}
-	player , _ , _ := keyFor( t , store , "Pat" , models.RoleUser , false )
-	if status , reply := callWithKey( t , app , portal , http.MethodGet , "/api/admin/users/" + jsonNumber( float64( player.ID ) ) + "/keys" , nil ); status != http.StatusForbidden {
-		t.Fatalf( "a second admin listing a player's keys: %d %v, want 403" , status , reply )
+	// The owner's own session has them.
+	if status , reply := fixture.signIn( t , fixture.owner.ID ).do( t , http.MethodGet , "/api/admin/settings" , nil ); status != fiber.StatusOK {
+		t.Fatalf( "the owner reading game settings: %d %v" , status , reply )
 	}
 }
 
 func TestAPlayerIsNoAccountAdmin( t *testing.T ) {
-	app , store , _ := keyTestApp( t )
-	ownerKey( t , store )
-	_ , player , _ := keyFor( t , store , "Pat" , models.RoleUser , false )
-	if status , reply := callWithKey( t , app , player , http.MethodGet , "/api/admin/users" , nil ); status != http.StatusForbidden {
-		t.Fatalf( "a player listing accounts: %d %v, want 403" , status , reply )
+	fixture := newAuthFixture( t )
+	key , _ , err := models.IssueAPIKey( fixture.store , fixture.alice.ID , "mine" , models.RoleUser , time.Hour )
+	if err != nil { t.Fatal( err ) }
+	if status , reply := fixture.withKey( t , key , http.MethodPost , userPath( fixture.owner , "can-hint" ) , fiber.Map{ "can_hint": true } ); status != fiber.StatusForbidden {
+		t.Fatalf( "a player setting powers: %d %v, want 403" , status , reply )
 	}
 }

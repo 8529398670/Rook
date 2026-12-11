@@ -3,7 +3,7 @@
 // is no admin to do it.
 //
 // So on first boot -- and only when no enabled admin exists -- the server
-// creates one and prints a one-time login link to its own logs. Whoever can
+// creates one and prints a login link (one-time) to its own logs. Whoever can
 // read the container logs is already trusted with the deployment, so this
 // grants nothing they did not already have, and it means a fresh deploy is
 // usable without a separate setup command.
@@ -14,35 +14,51 @@ import (
 	strings "strings"
 
 	config "rook/server/config"
-	db "rook/server/db"
+	instances "rook/server/instances"
 	models "rook/server/models"
 )
 
-// EnsureFirstAdmin is a no-op once any enabled admin exists, so restarting
-// the container does not keep minting new admin accounts.
-func EnsureFirstAdmin( store *db.Store , cfg *config.Config , display_name string ) ( err error ) {
-	exists , err := models.AnyAdminExists( store )
+// EnsureFirstAdmin is a no-op once the owner exists, so restarting the
+// container does not keep minting new accounts.
+//
+// The owner lives in control.db (spec INST-20). On a fresh server it is made
+// here, with a login link (scope c) printed for it, and so is the first
+// instance, "Default", so the app is usable at once: the owner enters it from
+// the Instances screen. A server moved from before instances already has both
+// (instances.MoveLegacy).
+func EnsureFirstAdmin( manager *instances.Manager , cfg *config.Config , display_name string ) ( err error ) {
+	control := manager.Control()
+	if _ , err = models.EnsureOwner( control ); err != nil { return }
+
+	if len( manager.List() ) == 0 {
+		if _ , err = manager.Create( defaultInstanceName ); err != nil { return }
+	}
+
+	exists , err := models.AnyAdminExists( control )
 	if err != nil { return }
 	if exists {
 		return
 	}
 
-	user , err := models.CreateUser( store , display_name , models.RoleAdmin )
+	user , err := models.CreateUser( control , display_name , models.RoleAdmin )
 	if err != nil { return }
 
-	credential , err := models.IssueLoginToken( store , user.ID , cfg.LoginTokenTTL )
+	credential , info , err := models.IssueLoginLink( control , user.ID , models.OnceLink( cfg.LoginTokenTTL ) )
 	if err != nil { return }
 
-	PrintLoginLink( cfg , fmt.Sprintf( "first-run admin %q" , display_name ) , credential )
+	PrintLoginLink( cfg , fmt.Sprintf( "first-run owner %q" , display_name ) , credential , &info )
 	return
 }
+
+// defaultInstanceName is the first instance's name on a fresh server.
+const defaultInstanceName = "Default"
 
 // PrintAPIKey writes the one moment an API key is ever visible. It lives
 // beside PrintLoginLink so that every path which reveals a credential is in
 // one file, with one shape and one warning.
 //
-// Unlike a login link this is a complete credential, not a URL, so there is no
-// host to guess at -- it goes in an Authorization header.
+// Unlike a login link this is a complete credential, not a URL; the example
+// request uses the same address the links do (see linkNote).
 func PrintAPIKey( cfg *config.Config , label string , credential string , expires string ) {
 	line := strings.Repeat( "-" , 72 )
 	fmt.Println( line )
@@ -52,26 +68,55 @@ func PrintAPIKey( cfg *config.Config , label string , credential string , expire
 	fmt.Println( line )
 	fmt.Printf( "  Expires: %s\n" , expires )
 	fmt.Println( "  Send it as a header:" )
-	fmt.Printf( "    curl -H \"Authorization: Bearer %s\" https://your-host.example.com/api/me\n" , credential )
+	fmt.Printf( "    curl -H \"Authorization: Bearer %s\" %s/api/me\n" , credential , cfg.URL )
+	linkNote( cfg )
 	fmt.Println( "  It is not stored anywhere and cannot be shown again. If it leaks," )
 	fmt.Println( "  revoke it: rook manage revoke-key -key-id <id>" )
 	fmt.Println( line )
 }
 
-// PrintLoginLink writes the one moment a credential is ever visible, as a
-// whole link: server.public_url when it is set, otherwise the address this
-// server listens on, and it says which, so a link built from 127.0.0.1 is not
-// mistaken for one other people can open.
-func PrintLoginLink( cfg *config.Config , label string , credential string ) {
+// PrintLoginLink writes the one moment a credential is ever visible, as one
+// full URL you can click. The address is server.public_url when set; without
+// it the server only knows its own listen address, which linkNote says
+// rather than leaving a confidently wrong host unexplained.
+//
+// The header says LOGIN LINK whatever the link allows; scripts/login.sh and
+// docker/run.sh find the link by it.
+func PrintLoginLink( cfg *config.Config , label string , credential string , link *models.LoginLinkInfo ) {
 	line := strings.Repeat( "-" , 72 )
 	fmt.Println( line )
-	fmt.Printf( "  ONE-TIME LOGIN LINK -- %s\n" , label )
+	fmt.Printf( "  LOGIN LINK -- %s\n" , label )
 	fmt.Println( line )
 	fmt.Printf( "  %s/login/%s\n" , cfg.URL , credential )
 	fmt.Println( line )
-	fmt.Printf( "  Valid once, for %s. Address from %s.\n" , cfg.LoginTokenTTL , cfg.URLSource )
+	if link != nil {
+		fmt.Printf( "  %s\n" , models.DescribeLoginLink( *link ) )
+	}
+	linkNote( cfg )
 	fmt.Println( "  It is not stored anywhere and cannot be shown again -- if you lose" )
 	fmt.Println( "  it, mint another with scripts/login.sh (or: rook manage" )
 	fmt.Println( "  reissue-login -user-id <id>)." )
 	fmt.Println( line )
+}
+
+// PrintInviteLink shows a new invite link once. Like a login link it is
+// stored only as a hash, so this is the only time it can be copied.
+func PrintInviteLink( cfg *config.Config , label string , credential string , expires string ) {
+	line := strings.Repeat( "-" , 72 )
+	fmt.Println( line )
+	fmt.Printf( "  INVITE LINK -- %s\n" , label )
+	fmt.Println( line )
+	fmt.Printf( "  %s/join/%s\n" , cfg.URL , credential )
+	fmt.Println( line )
+	fmt.Printf( "  Works until %s.\n" , expires )
+	linkNote( cfg )
+	fmt.Println( "  Anyone holding it can join, so share it only where you mean to." )
+	fmt.Println( "  It cannot be shown again; switch it off in the admin panel." )
+	fmt.Println( line )
+}
+
+// linkNote says where the address in a printed link came from, so a link
+// built from 127.0.0.1 is not mistaken for one other people can open.
+func linkNote( cfg *config.Config ) {
+	fmt.Printf( "  Address from %s.\n" , cfg.URLSource )
 }

@@ -29,7 +29,7 @@ const Title = "Rook API"
 const Version = "1.0.0"
 
 // About is the opening paragraph of both files.
-const About = "Every route this server answers, apart from the pages at /login/*, /join/* and /docs/*. Generated from the code by scripts/api_docs.sh: an app's own routes get their docs the same way, and a test fails until they do."
+const About = "Every route this server answers, apart from the pages at /login/*, /join/*, /i/{scope} and /docs/*. Generated from the code by scripts/api_docs.sh: an app's own routes get their docs the same way, and a test fails until they do."
 
 // Access says who may call a route. The zero value is anyone signed in, by a
 // browser session or an API key.
@@ -48,6 +48,9 @@ const (
 // Roles for Op.Role. Empty is any signed-in user.
 const (
 	Admin = "admin"
+	// InstanceAdmin is an instance admin or the owner, from a browser
+	// session: the powers that stay inside one instance (spec INST-29).
+	InstanceAdmin = "instance_admin"
 	Owner = "owner"
 )
 
@@ -58,11 +61,6 @@ type Op struct {
 	Tag         string
 	Access      Access
 	Role        string
-	// OwnerOnly marks a route whose middleware (use=[handlers.RequireOwner])
-	// lets only the owner through, by session or key, though Role is admin
-	// or empty: x-owner-only in api.json. Role keeps its meaning for clients
-	// (x-required-role owner is the session-only, hidden-as-404 kind).
-	OwnerOnly bool
 	// Feature is the optional part of the template the route belongs to; it
 	// becomes x-feature on the path, which scaffold.py's prune step reads.
 	Feature string
@@ -197,7 +195,7 @@ func tagOrder( used map[string]bool ) ( result []string ) {
 	return
 }
 
-var errorStatuses = []int{ 400 , 401 , 403 , 404 , 409 , 429 , 503 }
+var errorStatuses = []int{ 400 , 401 , 403 , 404 , 409 , 410 , 413 , 429 , 503 }
 
 var errorMeanings = map[int]string{
 	400: "The request was refused as it stands.",
@@ -205,14 +203,16 @@ var errorMeanings = map[int]string{
 	403: "Not allowed, or a bad csrf_token.",
 	404: "No such thing, or this feature is switched off.",
 	409: "The record has moved on: an undo too late, or a stale edit.",
+	410: "Gone for good: an instance that was deleted.",
+	413: "Over a size or storage limit.",
 	429: "Too many requests.",
-	503: "In maintenance mode. Retry-After says when to try again.",
+	503: "In maintenance mode, or the instance is being restored. Retry-After says when to try again.",
 }
 
 // ErrorReply is the body of every error.
 type ErrorReply struct {
 	Error     string `json:"error"`
-	Code      string `json:"code,omitempty" jsonschema:"enum=not_authenticated,enum=not_admin,enum=view_only,enum=session_only,enum=owner_required,enum=owner_protected,enum=key_minting_off,enum=service_account,enum=not_found,enum=invalid,enum=conflict,enum=rate_limited,enum=forbidden" jsonschema_description:"On a 4xx: why, for a program to branch on (error is for a person). The list is closed."`
+	Code      string `json:"code,omitempty" jsonschema:"enum=not_authenticated,enum=not_admin,enum=view_only,enum=session_only,enum=owner_required,enum=owner_protected,enum=key_minting_off,enum=service_account,enum=not_found,enum=invalid,enum=conflict,enum=rate_limited,enum=forbidden,enum=maintenance" jsonschema_description:"On a 4xx: why, for a program to branch on (error is for a person). The list is closed."`
 	Field     string `json:"field,omitempty" jsonschema_description:"On a 400 about one field: its name."`
 	RequestID string `json:"request_id,omitempty" jsonschema_description:"On a 5xx: the reference that finds this failure in the log."`
 }
@@ -221,6 +221,7 @@ func ( ErrorReply ) APIName() ( name string ) { name = "Error"; return }
 
 // MaintenanceReply is the body of a 503 in maintenance mode.
 type MaintenanceReply struct {
+	Code        string `json:"code" jsonschema:"enum=maintenance"`
 	Error       string `json:"error"`
 	Maintenance string `json:"maintenance" jsonschema:"enum=read_only,enum=full"`
 }
@@ -248,7 +249,6 @@ func ( builder *schemas ) operation( method string , path string , typed *declar
 		operation[ "security" ] = []any{ map[string]any{ "sessionCookie": []any{} } , map[string]any{ "apiKey": []any{} } }
 	}
 	if op.Role != "" { operation[ "x-required-role" ] = op.Role }
-	if op.OwnerOnly { operation[ "x-owner-only" ] = true }
 	if op.MCPHTTP != "" { operation[ "x-mcp-http" ] = op.MCPHTTP }
 	if op.BulkOf != "" { operation[ "x-bulk-of" ] = op.BulkOf }
 	if typed.bulkOf == "" {
@@ -257,6 +257,8 @@ func ( builder *schemas ) operation( method string , path string , typed *declar
 		if len( parameters ) > 0 { operation[ "parameters" ] = parameters }
 	}
 	switch {
+	case typed.bulkOf != "":
+		operation[ "requestBody" ] = map[string]any{ "required": true , "content": jsonContent( builder.bulkBodySchema( typed.input , op ) ) }
 	case op.BodyType != "":
 		operation[ "requestBody" ] = map[string]any{ "required": true , "content": map[string]any{ op.BodyType: map[string]any{ "schema": rawSchema( op.BodyType ) } } }
 	case op.RawBody != nil:

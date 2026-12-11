@@ -16,7 +16,7 @@ const Portal = {
 
   async init( me ) {
     this.me = me;
-    if ( me.api_keys_enabled === false || !me.owner ) return;
+    if ( me.api_keys_enabled === false || me.scope !== "c" ) return;
     Dom.show( Dom.get( "portal-card" ) , true );
     if ( !this.wired ) {
       this.wired = true;
@@ -88,7 +88,7 @@ const Portal = {
       Dom.text( Dom.get( "portal-key-value" ) , created.credential );
       Dom.show( Dom.get( "portal-key-box" ) , true );
       await this.refresh();
-      if ( typeof Keys !== "undefined" && this.me.owner ) await Keys.refreshAll();
+      if ( typeof Keys !== "undefined" && this.me.game_admin ) await Keys.refreshAll();
     } catch ( error ) {
       App.showError( error.message );
     }
@@ -115,7 +115,7 @@ const Portal = {
       }
       Dom.show( Dom.get( "portal-key-box" ) , false );
       await this.refresh();
-      if ( typeof Keys !== "undefined" && this.me.owner ) await Keys.refreshAll();
+      if ( typeof Keys !== "undefined" && this.me.game_admin ) await Keys.refreshAll();
     } catch ( error ) {
       App.showError( error.message );
     }

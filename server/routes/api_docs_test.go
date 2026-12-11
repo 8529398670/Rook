@@ -13,8 +13,8 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	apidoc "rook/server/apidoc"
+	brand "rook/server/brand"
 	routegen "rook/server/apidoc/routegen"
-	security "rook/server/security"
 )
 
 // The API reference is written from the code: config/api.json and
@@ -25,35 +25,29 @@ import (
 var updateAPIDocs = flag.Bool( "update" , false , "rewrite config/api.json, config/mcp.json, config/api.md and config/mcp.md from the code" )
 
 // notDocumented is what the route table has that is not an API: the pages a
-// link opens, and the catch-alls.
+// link opens, and the catch-alls. The icon files (brand.Paths) are skipped
+// too.
 var notDocumented = map[string]bool{
 	"GET /login/*": true,
-	"GET /docs/*":  true,
 	"GET /join/*":  true,
+	"GET /i/:scope": true,
+	"GET /docs/*":  true,
 	"GET /api/*":   true,
 	"GET /*":       true,
 }
 
-// docsApp is the app's route table for the docs: Register on handlers that
-// are never called, so nothing behind them (the store, the tables) needs to
-// exist. Rook has no switches that hide routes from it.
-type docsApp struct {
-	app *fiber.App
-}
-
-func newParityFixture( t *testing.T ) ( fixture *docsApp ) {
+// newParityFixture is the app with every switch on, so that no feature's
+// routes or tools hide behind a 404 and every route is there to be called.
+func newParityFixture( t *testing.T ) ( fixture *monitored ) {
 	t.Helper()
-	handlers := &Handlers{ Guard: &security.Guard{} }
-	app := fiber.New()
-	handlers.Register( app )
-	fixture = &docsApp{ app: app }
+	fixture = newMonitored( t , true )
 	return
 }
 
 // apiSpec is api.json as the code describes it, built from the route
 // table of the app with everything on. A route mounted without a
 // declaration fails the test that asked.
-func apiSpec( t *testing.T ) ( spec map[string]any , fixture *docsApp ) {
+func apiSpec( t *testing.T ) ( spec map[string]any , fixture *monitored ) {
 	t.Helper()
 	fixture = newParityFixture( t )
 	routes := documentedRoutes( fixture.app )
@@ -70,7 +64,15 @@ func documentedRoutes( app *fiber.App ) ( routes []apidoc.Route ) {
 		if route.Method != http.MethodGet && route.Method != http.MethodPost && route.Method != http.MethodDelete { continue }
 		if route.Path == "/fail" || route.Path == "/panic" { continue } // newMonitored's own
 		if notDocumented[ route.Method + " " + route.Path ] { continue }
+		if route.Method == http.MethodGet && isBrandPath( route.Path ) { continue }
 		routes = append( routes , apidoc.Route{ Method: route.Method , Path: route.Path , Name: route.Name } )
+	}
+	return
+}
+
+func isBrandPath( path string ) ( result bool ) {
+	for _ , served := range brand.Paths {
+		if served == path { return true }
 	}
 	return
 }
@@ -120,8 +122,8 @@ func TestAPIDocsAreCurrent( t *testing.T ) {
 	spec , _ := apiSpec( t )
 	files := map[string][]byte{}
 	var err error
-	var manifest map[string]any
 	if files[ "api.json" ] , err = apidoc.Encode( spec ); err != nil { t.Fatal( err ) }
+	var manifest map[string]any
 	files[ "api.md" ] = apidoc.Markdown( spec , manifest )
 	for name , want := range files {
 		path := filepath.Join( "../../config" , name )

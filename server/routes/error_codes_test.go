@@ -10,6 +10,7 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	apidoc "rook/server/apidoc"
+	middleware "rook/server/middleware"
 	models "rook/server/models"
 	security "rook/server/security"
 )
@@ -53,8 +54,7 @@ func TestEveryStatusHasACode( t *testing.T ) {
 }
 
 func TestEveryRouteRefusesWithACode( t *testing.T ) {
-	spec , _ := apiSpec( t )
-	fixture := newAuthFixture( t )
+	spec , fixture := apiSpec( t )
 	owner := fixture.signIn( t , fixture.owner.ID )
 	viewer , _ := models.CreateUser( fixture.store , "Vera" , models.RoleViewer )
 	viewer_key , _ , err := models.IssueAPIKey( fixture.store , viewer.ID , "reader" , models.RoleViewer , time.Hour )
@@ -75,10 +75,11 @@ func TestEveryRouteRefusesWithACode( t *testing.T ) {
 			role , _ := op[ "x-required-role" ].( string )
 
 			// No credential: 401 not_authenticated, unless anyone may call it.
-			// The owner's routes answer everyone else 404, so they give
-			// nothing away.
+			// The owner's routes, and the instance admins' (INST-29), answer
+			// everyone else 404, so they give nothing away.
+			hidden := role == "owner" || role == "instance_admin"
 			status , reply := fixture.browser().do( t , method , url , fiber.Map{} )
-			if role == "owner" {
+			if hidden {
 				wantCode( t , what + " with no credential" , status , reply , apidoc.CodeNotFound )
 			} else if public == false {
 				if status != fiber.StatusUnauthorized { t.Errorf( "%s with no credential: %d %v" , what , status , reply ) }
@@ -88,8 +89,8 @@ func TestEveryRouteRefusesWithACode( t *testing.T ) {
 			}
 
 			// An ordinary user's key on an admin's route, a viewer's key writing.
-			if role == "admin" || role == "owner" {
-				want := map[ string ]string{ "admin": apidoc.CodeNotAdmin , "owner": apidoc.CodeNotFound }[ role ]
+			if role == "admin" || hidden {
+				want := map[ string ]string{ "admin": apidoc.CodeNotAdmin , "owner": apidoc.CodeNotFound , "instance_admin": apidoc.CodeNotFound }[ role ]
 				status , reply = fixture.withKey( t , fixture.userKey , method , url , fiber.Map{} )
 				wantCode( t , what + " with a user key" , status , reply , want )
 			}
@@ -147,7 +148,14 @@ func TestTheCodesSayWhy( t *testing.T ) {
 	if reply[ "error" ] != "key_minting_off" { t.Errorf( "error changed: %v" , reply ) }
 	status , reply = fixture.withKey( t , "nope.nope" , http.MethodGet , "/api/me" , nil )
 	wantCode( t , "a bad key" , status , reply , apidoc.CodeNotAuthenticated )
-	// Rook's error handler (main.go, Rook has no middleware.NewErrorHandler)
-	// answers through apidoc.ErrorBody, so its 429s and 405s carry
-	// rate_limited and invalid the same way; package main has no test here.
+
+	// The error handler's answers: a 429, a 405.
+	app := fiber.New( fiber.Config{ ErrorHandler: middleware.NewErrorHandler( nil , nil ) } )
+	app.Get( "/busy" , func( c fiber.Ctx ) ( err error ) { err = fiber.ErrTooManyRequests; return } )
+	app.Get( "/wrong" , func( c fiber.Ctx ) ( err error ) { err = fiber.ErrMethodNotAllowed; return } )
+	for path , want := range map[ string ]string{ "/busy": apidoc.CodeRateLimited , "/wrong": apidoc.CodeInvalid } {
+		client := &browser{ fixture: &authFixture{ app: app } }
+		status , reply = client.do( t , http.MethodGet , path , nil )
+		wantCode( t , path , status , reply , want )
+	}
 }

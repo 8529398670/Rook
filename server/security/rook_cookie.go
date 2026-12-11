@@ -1,0 +1,51 @@
+package security
+
+import (
+	time "time"
+
+	fiber "github.com/gofiber/fiber/v3"
+
+	encryption "rook/server/encryption"
+	models "rook/server/models"
+)
+
+// Rook's cookies from before its upgrade to the template's sealing were named
+// server.cookie_name itself ("session", no __Host- prefix) and sealed with
+// secret.key directly rather than its cookie subkey. A browser still holding
+// one is signed in from it once, and given the current cookie in its place.
+//
+// TEMPORARY: such a cookie's session is at most auth.session_ttl_seconds (90
+// days) old, so after 2027-02-15 none is left. Remove this file then, with
+// its two calls in resolveSession.
+
+// rookLegacyCookie is the credential an old-style cookie holds, if there is
+// one.
+func ( guard *Guard ) rookLegacyCookie( c fiber.Ctx ) ( credential string , ok bool ) {
+	cfg := guard.cfg()
+	if cfg.CookieName == cfg.SessionCookieName() { return }
+	raw := c.Cookies( cfg.CookieName )
+	if raw == "" { return }
+	credential , err := encryption.ChaChaDecryptBase64String( cfg.SecretKey , raw )
+	ok = err == nil && credential != ""
+	return
+}
+
+// upgradeRookLegacyCookie writes the current cookie for the session an old
+// one named, and removes the old one.
+func ( guard *Guard ) upgradeRookLegacyCookie( c fiber.Ctx , credential string , session *models.Session ) {
+	cfg := guard.cfg()
+	lifetime := time.Until( session.ExpiresAt )
+	if lifetime <= 0 { return }
+	sealed , err := encryption.ChaChaEncryptString( encryption.SubKey( cfg.SecretKey , encryption.PurposeCookie ) , credential )
+	if err != nil { return }
+	guard.writeSessionCookie( c , sealed , lifetime )
+	c.Cookie( &fiber.Cookie{
+		Name:     cfg.CookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		Secure:   cfg.SecureCookies,
+		HTTPOnly: true,
+		SameSite: "Strict",
+	} )
+}

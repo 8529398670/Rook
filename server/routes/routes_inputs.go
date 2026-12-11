@@ -49,10 +49,6 @@ type pathUserIDSeq struct {
 	Seq string `json:"seq" path:"seq"`
 }
 
-type redeemLoginLinkIn struct {
-	loginRequest
-}
-
 type getWatchIn struct {
 	pathCode
 }
@@ -79,32 +75,8 @@ type joinSignupIn struct {
 	joinSignupRequest
 }
 
-type signupInfoIn struct {
-	signupRequest
-}
-
-type signupMatchIn struct {
-	signupRequest
-}
-
-type signupClaimIn struct {
-	signupRequest
-}
-
-type signupCreateIn struct {
-	signupRequest
-}
-
-type renameAccountIn struct {
-	renameRequest
-}
-
 type setAvatarIn struct {
 	avatarRequest
-}
-
-type setPinIn struct {
-	pinRequest
 }
 
 type setBotLevelIn struct {
@@ -152,48 +124,6 @@ type deleteSignupLinkIn struct {
 	pathLinkID
 }
 
-type createMyAPIKeyIn struct {
-	createAPIKeyRequest
-}
-
-type revokeMyAPIKeyIn struct {
-	pathKeyID
-}
-
-type createUserIn struct {
-	createUserRequest
-	loginLinkRequest
-}
-
-type reissueLoginIn struct {
-	pathUserID
-	loginLinkRequest
-}
-
-type createMyLoginLinkIn struct {
-	loginLinkRequest
-}
-
-type setMyAPIKeySignInIn struct {
-	pathKeyID
-	MaySignIn bool `json:"may_sign_in"`
-}
-
-type setUserDisabledIn struct {
-	pathUserID
-	setDisabledRequest
-}
-
-type revokeAccessIn struct {
-	pathUserID
-	csrfOnlyRequest
-}
-
-type setUserCanInviteIn struct {
-	pathUserID
-	setCanInviteRequest
-}
-
 type setUserCanHintIn struct {
 	pathUserID
 	setCanHintRequest
@@ -209,36 +139,13 @@ type setUserCanReshuffleIn struct {
 	setCanReshuffleRequest
 }
 
-type adminSetRoleIn struct {
-	pathUserID
-	setRoleRequest
-}
-
-type adminRenameUserIn struct {
-	pathUserID
-	adminRenameRequest
-}
-
 type adminSetAvatarIn struct {
 	pathUserID
 	avatarRequest
 }
 
-type deleteUserIn struct {
-	pathUserID
-	csrfOnlyRequest
-}
-
 type saveSettingsIn struct {
 	settingsRequest
-}
-
-type revokeAnyAPIKeyIn struct {
-	pathKeyID
-}
-
-type deleteAnyAPIKeyIn struct {
-	pathKeyID
 }
 
 type createTableIn struct {
@@ -447,11 +354,3 @@ func csrfFromBody( c fiber.Ctx ) ( token string ) {
 
 // userIDPath is the account a route under /api/admin/users/{user_id} acts on
 // (the template's sessions routes take it).
-type userIDPath struct {
-	UserID uint64 `json:"user_id" path:"user_id" jsonschema:"minimum=1" jsonschema_description:"The account's id, from GET /api/admin/users." error:"invalid user id"`
-}
-
-// okReply is the answer of a route that has nothing to say but yes.
-type okReply struct {
-	Ok bool `json:"ok"`
-}

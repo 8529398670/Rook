@@ -9,45 +9,51 @@
 package routes
 
 import (
-	bytes "bytes"
 	json "encoding/json"
 	errors "errors"
-	fs "io/fs"
 	log "log"
 
 	fiber "github.com/gofiber/fiber/v3"
 
 	apidoc "rook/server/apidoc"
-	botnames "rook/server/botnames"
+	brand "rook/server/brand"
 	config "rook/server/config"
 	db "rook/server/db"
+	instances "rook/server/instances"
 	livereload "rook/server/livereload"
+	jobs "rook/server/jobs"
 	language "rook/server/language"
 	logs "rook/server/logs"
+	middleware "rook/server/middleware"
 	models "rook/server/models"
 	security "rook/server/security"
 	static "rook/server/static"
-	stream "rook/server/stream"
 	tables "rook/server/tables"
+	stream "rook/server/stream"
 )
 
-// Handlers carries the dependencies every route group needs. Passing this in
+// Handlers carries the dependencies every route needs. Passing this in
 // rather than reaching for package-level globals is what makes the handlers
 // testable and keeps the wiring visible in main.go.
 type Handlers struct {
-	Store    *db.Store
-	Config   *config.Config
+	// Instances is control.db and every instance's database. A handler
+	// never reaches for one itself: it reads the one its request is bound
+	// to, handlers.store( c ) (spec INST-7). Only the owner's Instances
+	// screen works on the registry.
+	Instances *instances.Manager
+	// Settings is the running configuration: read it through cfg(), once per
+	// request, since config.yaml can change while the server runs.
+	Settings *config.Holder
 	Guard    *security.Guard
 	Language *language.Language
 	Static   *static.Server
-	Hub      *tables.Hub
-	// Backgrounds keeps the table pictures (models/backgrounds.go).
-	Backgrounds *models.Backgrounds
-	// FileBotNames is cfg.BotNamesFile's names, most popular first, or empty
-	// when there is no such file. See randomBotNames.
-	FileBotNames []string
-	// Version is the running build, set by main.go. Every API reply says it
-	// (X-App-Version) so an open page can notice an upgrade.
+	Pins     *models.AttemptGuard[ models.ScopedID ]
+	// Codes counts wrong two-factor codes per account, wherever they are
+	// typed. Six digits with a window of three steps would otherwise fall to
+	// a patient guesser.
+	Codes *models.AttemptGuard[ models.ScopedID ]
+	// Version is reported to MCP clients as serverInfo.version, and to the
+	// page on every API reply (X-App-Version) so it can notice an upgrade.
 	Version string
 	// Skill and SkillCommit are the webserver skill and its commit this app
 	// was scaffolded from (.skill-origin.yaml, stamped at build time), for
@@ -57,52 +63,47 @@ type Handlers struct {
 	// LiveReload is set by main.go when server.live_reload says open pages
 	// hear about frontend changes. Nil, the route does not exist.
 	LiveReload *livereload.Watcher
-	// Logs is the activity log (see server/logs), and LogStream tells an open
-	// Activity log screen that more has been written. main.go sets both.
-	Logs      *logs.Logger
-	LogStream *stream.Hub
-	// OpenAPI is config/api.json and APIDoc is config/api.md, set by
-	// main.go; /docs/api renders APIDoc.
+	// Logs is the activity log (server/logs), set by main.go after New. Nil
+	// or switched off, nothing is logged and its routes answer 404
+	// (RequireLogs).
+	Logs *logs.Logger
+	// Jobs is the background job registry (server/jobs), set by main.go.
+	Jobs *jobs.Registry
+	// LogStreams is who has the Logs screen open with Live on, one hub per
+	// scope, set by main.go.
+	LogStreams *stream.Hubs
+	// OpenAPI is config/api.json, set by main.go.
 	OpenAPI []byte
-	APIDoc  []byte
-	// uiEventBudget caps what one account's page may add to the log. See
-	// RecordUIEvents.
+	// APIDoc is config/api.md, set by main.go: the /docs/api page reads it.
+	APIDoc []byte
+
+	// Hubs is every instance's card room (server/tables), set by main.go. A
+	// handler reaches its own instance's with handlers.hub( c ).
+	Hubs *tables.Hubs
+	// FileBotNames is the names random bots are given, from
+	// game.bot_names_file, most popular first (LoadBotNames).
+	FileBotNames []string
+
 	uiEventBudget eventBudget
+	readiness     readiness
 }
 
-func New( store *db.Store , cfg *config.Config , guard *security.Guard , lang *language.Language , static_server *static.Server , hub *tables.Hub ) ( handlers *Handlers ) {
+func New( manager *instances.Manager , settings *config.Holder , guard *security.Guard , lang *language.Language , static_server *static.Server , version string ) ( handlers *Handlers ) {
 	handlers = &Handlers{
-		Store:    store,
-		Config:   cfg,
+		Instances: manager,
+		Settings: settings,
 		Guard:    guard,
 		Language: lang,
 		Static:   static_server,
-		Hub:      hub,
-		Backgrounds: models.NewBackgrounds( store , cfg.StorageDir , cfg.SecretKey ),
+		Pins:     models.NewAttemptGuard[ models.ScopedID ]( models.AttemptMaxFailures ),
+		Codes:    models.NewAttemptGuard[ models.ScopedID ]( models.AttemptMaxFailures ),
+		Version:  version,
 	}
+	// Every instance's card room, opened on first use (server/tables).
+	// main.go starts and closes them; a test's are closed with its manager.
+	handlers.Hubs = tables.NewHubs( manager , settings )
+	if static_server != nil { static_server.IndexFor = ownerConsole }
 	return
-}
-
-// LoadBotNames reads bot_names_file from disk. When that is the default
-// path and nothing is there, embedded -- the copy compiled into the binary --
-// stands in, the same disk-first rule as the frontend. A path someone set
-// themselves never falls back, so a typo shows in the log instead of quietly
-// giving biblical names.
-func ( handlers *Handlers ) LoadBotNames( embedded []byte ) {
-	path := handlers.Config.BotNamesFile
-	if path == "" { return }
-	names , err := botnames.Load( path )
-	source := path
-	if errors.Is( err , fs.ErrNotExist ) && handlers.Config.BotNamesFileIsDefault && len( embedded ) > 0 {
-		names , err = botnames.Parse( bytes.NewReader( embedded ) )
-		source = "embedded " + path
-	}
-	if err != nil {
-		log.Printf( "[bots] no names from %s: %v" , source , err )
-		return
-	}
-	handlers.FileBotNames = names
-	log.Printf( "[bots] %d names from %s" , len( names ) , source )
 }
 
 //go:generate go run ../apidoc/gen
@@ -113,33 +114,29 @@ func ( handlers *Handlers ) LoadBotNames( embedded []byte ) {
 // specific path first, each behind the guards its declaration says:
 //
 //   - Anyone signed in, by a browser session or an API key, is the default.
-//     role=ADMIN is the admins; use=[handlers.RequireOwner] narrows that to
-//     the owner (the superadmin, models/superadmin.go), by session or key.
-//     role=OWNER is the owner from a browser session only (the activity log).
-//   - access=SESSION_ONLY turns an API key away: minting and managing API
-//     keys (a leaked key must never leave a fresh key behind), deleting your
-//     own account, and the seat and sign-up links. The owner's admin key may
-//     create accounts and reissue their login links, and a key whose account
-//     switched Sign-in links on may make its own account a one-time link; each
-//     such link records the key, and revoking the key voids it
-//     (models.VoidLinksMintedByKeyTx).
-//   - access=PUBLIC needs no sign-in: logging in, the UI's text, health, and
-//     the watch, join and sign-up links, whose credential is the link.
+//     role=Admin is the admins, and role=Owner the owner from a browser
+//     session; everyone else gets the 404 an unknown route gets.
+//   - access=SessionOnly turns an API key away. It guards what a key must
+//     not reach: minting and managing API keys, your own password, PIN and
+//     two-factor, other people's files. A key that could do those could
+//     turn itself into a session or carry off every account's files.
+//   - An admin-scoped key may manage accounts and hand out login and invite
+//     links. Every link records the key that made it, and revoking or
+//     deleting that key voids the links it made that can still be used
+//     (models.RevokeAPIKey), so revoking a leaked key still ends what it
+//     could hand out. Who may delete or demote whom is in the models.
+//   - access=Public needs no sign-in: logging in, the UI's text, health.
 //   - A feature that can be switched off while the server runs has a switch
-//     in featureGuards: its routes answer 404 while it is off.
-//
-// Every signed-in POST carries the session's CSRF token in its body; the
-// route table checks it before the handler runs (apidoc.CheckCSRF).
+//     in featureGuards: its routes answer 404 while it is off, before
+//     anything else is asked.
 //
 // Read routes_generated.go to see the whole surface of this server. Only the
-// page a login link opens and the catch-alls are written out here.
+// pages a link opens and the catch-alls are written out here.
 func ( handlers *Handlers ) Register( app *fiber.App ) {
 	// Resolve the session once, before anything else looks at the request.
 	app.Use( handlers.Guard.LoadUser )
 	apidoc.CheckCSRF = handlers.Guard.CheckCSRF
-	// A viewer reads and changes nothing: one rule for every route, so a
-	// route added later cannot forget it (security.ViewOnly).
-	app.Use( handlers.Guard.ViewOnly )
+	apidoc.LogFailure = bulkFailure
 
 	// Every API reply says which build answered it, so a page left open
 	// across a deploy finds out on its next call (static/js/fresh.js).
@@ -149,15 +146,21 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 		return
 	} )
 
-	// The page a login link opens. Opening one only shows a page; the link
-	// is spent by the POST that page sends when the person confirms. See
-	// auth.go.
+
+	// A viewer reads and changes nothing: one rule for every route, so a
+	// route added later cannot forget it (security.ViewOnly).
+	app.Use( handlers.Guard.ViewOnly )
+
+	// The pages a login link and an invite link open. Opening one only shows
+	// a page; the link is spent by the POST that page sends when the person
+	// confirms. See auth.go and join.go.
 	app.Get( "/login/*" , handlers.ShowLoginPage )
-	// The page an invite-link join_path opens: on to the sign-up page.
+	app.Get( "/i/:scope" , handlers.ShowInstanceSignIn )
 	app.Get( "/join/*" , handlers.ShowJoinPage )
-	// The readable API reference, for an app with no app.repo to link to
-	// (api_docs_md.go).
+	// The readable API and MCP references, for an app with no app.repo to
+	// link to (api_docs_md.go).
 	app.Get( "/docs/*" , handlers.ShowDocsPage )
+
 
 	handlers.mountDeclared( app )
 
@@ -174,6 +177,11 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 		return
 	} )
 
+	// The icon in every size, the web manifest and /js/brand.js, made from
+	// app.name, app.accent and app.initials (server/brand). Before the
+	// catch-all, so they win over any file of the same name.
+	brand.New( handlers.Settings , handlers.Static.FS() ).Register( app )
+
 	// Catch-all static serving. Must be registered last -- it matches every
 	// remaining path, so anything added after this line never runs.
 	app.Get( "/*" , handlers.Static.Handler )
@@ -186,26 +194,22 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 // this map's keys.
 func ( handlers *Handlers ) featureGuards() ( guards map[string]fiber.Handler ) {
 	guards = map[string]fiber.Handler{
-		"api_keys": handlers.RequireAPIKeys,
-		"logs":     handlers.RequireLogs,
+		"invite_links": handlers.RequireInviteLinks,
+		"two_factor":   handlers.RequireTwoFactor,
+		"api_keys":     handlers.RequireAPIKeys,
+		"logs":         handlers.RequireLogs,
 	}
 	return
 }
 
-// cfg is the running configuration, under the name the template's handlers
-// read it by.
 func ( handlers *Handlers ) cfg() ( cfg *config.Config ) {
-	cfg = handlers.Config
+	cfg = handlers.Settings.Get()
 	return
 }
 
-// badRequest / notFound keep error bodies uniform, so the frontend has one
-// shape to handle and no handler accidentally leaks internal detail.
-func badRequest( c fiber.Ctx , message string ) ( err error ) {
-	err = apidoc.Refuse( c , fiber.StatusBadRequest , message , "" )
-	return
-}
 
+// notFound keeps an error body the shape every refusal has, so the frontend
+// has one shape to handle and no guard accidentally leaks internal detail.
 func notFound( c fiber.Ctx , message string ) ( err error ) {
 	err = apidoc.Refuse( c , fiber.StatusNotFound , message , "" )
 	return
@@ -216,98 +220,46 @@ func forbidden( c fiber.Ctx , message string ) ( err error ) {
 	return
 }
 
-// serverError answers 500 without saying why. A cause, when given, goes to
-// the server's log instead, where the operator can see it.
-func serverError( c fiber.Ctx , causes ...error ) ( err error ) {
-	for _ , cause := range causes {
-		if cause != nil {
-			log.Printf( "[error] %s %s: %v" , c.Method() , c.Path() , cause )
-		}
+// restoreRefusal answers each way a restore can be refused.
+func restoreRefusal( cause error ) ( refused *refusal ) {
+	switch {
+	case errors.Is( cause , models.ErrRestoreGone ):
+		refused = refuse( fiber.StatusNotFound , cause.Error() )
+	case errors.Is( cause , models.ErrRestoreForbidden ):
+		refused = refuse( fiber.StatusForbidden , cause.Error() )
+	case errors.Is( cause , models.ErrRestoreOutranked ):
+		refused = refuse( fiber.StatusForbidden , cause.Error() )
+	case errors.Is( cause , models.ErrRestoreExpired ):
+		refused = refuse( fiber.StatusConflict , cause.Error() )
+	case errors.Is( cause , models.ErrAPIKeyLimit ):
+		refused = refuse( fiber.StatusConflict , "its owner already has the maximum number of live API keys" )
+	case errors.Is( cause , models.ErrOwnerProtected ):
+		refused = refuse( fiber.StatusForbidden , "nobody can restore the owner account's keys" ).coded( apidoc.CodeOwnerProtected )
+	case errors.Is( cause , models.ErrOwnerRequired ):
+		refused = refuse( fiber.StatusForbidden , "only the owner can restore an admin account's keys" ).coded( apidoc.CodeOwnerRequired )
+	default:
+		refused = internalFailure( cause )
 	}
-	err = c.Status( fiber.StatusInternalServerError ).JSON( fiber.Map{ "error": "internal error" } )
 	return
 }
 
-func conflict( c fiber.Ctx , message string , extra fiber.Map ) ( err error ) {
-	body := apidoc.ErrorBody( fiber.StatusConflict , message , "" )
-	for name , value := range extra {
-		body[ name ] = value
+// serverError ends a request that failed on our side. It writes nothing:
+// handing cause back up is what gets it to the log, and to the ErrorHandler
+// (server/middleware/errors.go), which answers with the generic message and a
+// reference the person can quote. The cause itself never reaches them.
+func serverError( _ fiber.Ctx , cause error ) ( err error ) {
+	err = cause
+	if err == nil {
+		err = errors.New( "internal error" )
 	}
-	err = c.Status( fiber.StatusConflict ).JSON( body )
 	return
 }
 
-// refusal is a rule saying no, kept apart from how it is delivered: a handler
-// sends it as a status and an error body. A declared route's handler may also
-// return it as its error (apidoc.Sender).
-type refusal struct {
-	status  int
-	message string
-	// cause is why a 5xx happened. It goes to the log, never to the caller.
-	cause error
-	// extra is more for the caller beside the message, such as the current
-	// value a 409 was about.
-	extra fiber.Map
-	// code is the machine-readable reason (apidoc.ErrorCodes). Empty takes
-	// the one the status says (apidoc.StatusCode); set only where the status
-	// cannot tell, with coded.
-	code string
-}
-
-// coded says which of the contract's reasons this refusal is, where its
-// status alone does not: the owner ladder, key minting, a service account.
-func ( refused *refusal ) coded( code string ) ( result *refusal ) {
-	refused.code = code
-	result = refused
-	return
-}
-
-func ( refused *refusal ) Error() ( text string ) {
-	text = refused.message
-	if refused.cause != nil { text = refused.cause.Error() }
-	return
-}
-
-func ( refused *refusal ) Send( c fiber.Ctx ) ( err error ) {
-	err = refused.send( c )
-	return
-}
-
-func ( refused *refusal ) Refused() ( status int , message string ) {
-	status , message = refused.status , refused.message
-	return
-}
-
-func ( refused *refusal ) send( c fiber.Ctx ) ( err error ) {
-	if refused.status >= 500 {
-		err = serverError( c , refused.cause )
-		return
-	}
-	body := apidoc.ErrorBody( refused.status , refused.message , refused.code )
-	for name , value := range refused.extra {
-		body[ name ] = value
-	}
-	err = c.Status( refused.status ).JSON( body )
-	return
-}
-
-// refuse is a refusal with the caller's mistake in it. internalFailure is
-// ours: a 500 whose cause goes to the log.
-func refuse( status int , message string , extra ...fiber.Map ) ( refused *refusal ) {
-	refused = &refusal{ status: status , message: message }
-	if len( extra ) > 0 { refused.extra = extra[ 0 ] }
-	return
-}
-
-// serviceAccountRefusal is the answer to a way in for a service account
-// (models.KindService): it has API keys only, and is never signed into.
-func serviceAccountRefusal() ( refused *refusal ) {
-	refused = refuse( fiber.StatusForbidden , models.ErrServiceAccount.Error() ).coded( apidoc.CodeServiceAccount )
-	return
-}
-
-func internalFailure( cause error ) ( refused *refusal ) {
-	refused = &refusal{ status: fiber.StatusInternalServerError , message: "internal error" , cause: cause }
+// bulkFailure logs an item of a bulk request that failed on our side, the
+// way the ErrorHandler logs a request, and answers the reference to it.
+func bulkFailure( c fiber.Ctx , cause error ) ( request_id string ) {
+	request_id = middleware.RequestIDFrom( c )
+	log.Printf( "[error] %s %s %s (bulk item): %v" , request_id , c.Method() , c.Path() , cause )
 	return
 }
 
@@ -322,24 +274,9 @@ func jsonObjects[ T any ]( rows []T ) ( objects []map[string]any , err error ) {
 	return
 }
 
-// actOnRefusal turns an error from a model that checked models.mayActOnTx
-// into the answer every account route gives: 404 for a missing account, 403
-// with the same wording for the owner rule, 500 for anything else. what is
-// the action, worded to follow "cannot": "reissue a login link for".
-func actOnRefusal( err error , what string ) ( refused *refusal ) {
-	switch {
-	case err == nil:
-	case errors.Is( err , db.ErrNotFound ):
-		refused = refuse( fiber.StatusNotFound , "no such user" )
-	case errors.Is( err , models.ErrOwnerProtected ):
-		refused = refuse( fiber.StatusForbidden , "nobody can " + what + " the owner account" ).coded( apidoc.CodeOwnerProtected )
-	case errors.Is( err , models.ErrOwnerRequired ):
-		refused = refuse( fiber.StatusForbidden , "only the owner can " + what + " an admin account" ).coded( apidoc.CodeOwnerRequired )
-	case errors.Is( err , models.ErrServiceAccount ):
-		refused = serviceAccountRefusal()
-	default:
-		refused = internalFailure( err )
-	}
+// store is the one database this request may read: its own instance's, or
+// control.db on the owner's own screens (security.StoreFrom).
+func ( handlers *Handlers ) store( c fiber.Ctx ) ( store *db.Store ) {
+	store = security.StoreFrom( c )
 	return
 }
-

@@ -19,7 +19,7 @@ func testHub( t *testing.T ) ( hub *Hub , store *db.Store , cfg *config.Config )
 	store , err = db.Open( cfg )
 	if err != nil { t.Fatal( err ) }
 	t.Cleanup( func() { store.Close() } )
-	hub , err = New( store , cfg )
+	hub , err = New( store , config.NewHolder( cfg ) )
 	if err != nil { t.Fatal( err ) }
 	t.Cleanup( hub.Close )
 	return
@@ -250,7 +250,7 @@ func TestAHandWithBots( t *testing.T ) {
 
 	// A restart picks the game up exactly where it was.
 	hub.Close()
-	reloaded , err := New( store , cfg )
+	reloaded , err := New( store , config.NewHolder( cfg ) )
 	if err != nil { t.Fatal( err ) }
 	defer reloaded.Close()
 	again , err := reloaded.View( id , Viewer{ User: person } , ViewOptions{} )

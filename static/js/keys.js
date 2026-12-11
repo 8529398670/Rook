@@ -43,7 +43,7 @@ const Keys = {
     await this.refresh();
 
     // Everyone's keys: the owner's view alone.
-    if ( !me.owner ) return;
+    if ( !me.game_admin ) return;
     Dom.show( Dom.get( "admin-keys-panel" ) , true );
     await this.refreshAll();
   },
@@ -76,7 +76,7 @@ const Keys = {
       this.showSecret( created.credential );
       Dom.get( "key-name" ).value = "";
       await this.refresh();
-      if ( this.me.owner ) await this.refreshAll();
+      if ( this.me.game_admin ) await this.refreshAll();
     } catch ( error ) {
       App.showError( error.message );
     }
@@ -121,7 +121,7 @@ const Keys = {
         try {
           await Api.setKeySignIn( key.id , on );
           await Keys.refresh();
-          if ( Keys.me.owner ) await Keys.refreshAll();
+          if ( Keys.me.game_admin ) await Keys.refreshAll();
         } catch ( error ) { App.showError( error.message ); }
       } },
     } );
@@ -152,7 +152,7 @@ const Keys = {
         try {
           await run();
           await Keys.refresh();
-          if ( Keys.me.owner ) await Keys.refreshAll();
+          if ( Keys.me.game_admin ) await Keys.refreshAll();
         } catch ( error ) { App.showError( error.message ); }
       } },
     } );

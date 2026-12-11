@@ -3,6 +3,7 @@ package apidoc
 import (
 	bytes "bytes"
 	json "encoding/json"
+	errors "errors"
 	fmt "fmt"
 	math "math"
 	reflect "reflect"
@@ -212,6 +213,11 @@ func ( route *endpoint[ In , Out ] ) handle( c fiber.Ctx , found *declared ) ( e
 	if serve_err != nil {
 		if sender , ok := serve_err.( Sender ); ok {
 			err = sender.Send( c )
+			return
+		}
+		var coded Coded
+		if errors.As( serve_err , &coded ) {
+			err = c.Status( coded.HTTPStatus() ).JSON( ErrorBody( coded.HTTPStatus() , coded.Error() , coded.HTTPCode() ) )
 			return
 		}
 		err = serve_err
@@ -601,6 +607,10 @@ func InputSchema( name string ) ( schema map[string]any , err error ) {
 	found := lookup( name )
 	if found == nil {
 		err = fmt.Errorf( "apidoc: %s is not a declared route" , name )
+		return
+	}
+	if found.bulkOf != "" {
+		schema = found.input.bulkArgumentsSchema()
 		return
 	}
 	schema = found.input.argumentsSchema()

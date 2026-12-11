@@ -48,7 +48,7 @@ type deleteBackgroundReply struct {
 // )
 func ( handlers *Handlers ) listBackgrounds( c fiber.Ctx , in *apidoc.None ) ( reply *listBackgroundsReply , err error ) {
 	user := security.UserFrom( c )
-	backgrounds , err := handlers.Backgrounds.Usable( user.ID )
+	backgrounds , err := handlers.backgrounds( c ).Usable( user.ID )
 	if err != nil { return }
 	rows := []models.BackgroundRow{}
 	for _ , background := range backgrounds { rows = append( rows , background.Row( user.ID ) ) }
@@ -87,7 +87,7 @@ func ( handlers *Handlers ) uploadSharedBackground( c fiber.Ctx , in *apidoc.Non
 
 func ( handlers *Handlers ) addBackground( c fiber.Ctx , shared bool ) ( err error ) {
 	user := security.UserFrom( c )
-	background , add_err := handlers.Backgrounds.Add( user.ID , shared , c.Body() )
+	background , add_err := handlers.backgrounds( c ).Add( user.ID , shared , c.Body() )
 	switch {
 	case errors.Is( add_err , models.ErrBackgroundFormat ) , errors.Is( add_err , models.ErrBackgroundSize ) , errors.Is( add_err , models.ErrBackgroundLimit ):
 		err = badRequest( c , add_err.Error() )
@@ -114,14 +114,14 @@ func ( handlers *Handlers ) addBackground( c fiber.Ctx , shared bool ) ( err err
 // )
 func ( handlers *Handlers ) deleteBackground( c fiber.Ctx , in *deleteBackgroundIn ) ( reply *deleteBackgroundReply , err error ) {
 	user := security.UserFrom( c )
-	background , get_err := handlers.Backgrounds.Get( in.BackgroundID )
+	background , get_err := handlers.backgrounds( c ).Get( in.BackgroundID )
 	mine := get_err == nil && background.Shared == false && background.OwnerID == user.ID
 	shared := get_err == nil && background.Shared && user.Role == models.RoleAdmin
 	if mine == false && shared == false {
 		err = refuse( fiber.StatusNotFound , models.ErrBackgroundGone.Error() )
 		return
 	}
-	if err = handlers.Backgrounds.Delete( background , user.ID ); err != nil { return }
+	if err = handlers.backgrounds( c ).Delete( background , user.ID ); err != nil { return }
 	kind := logs.KindAuth
 	if shared { kind = logs.KindAdmin }
 	handlers.audit( c , kind , "deleted a table picture" , fiber.Map{ "id": background.ID , "shared": background.Shared } )
@@ -137,7 +137,7 @@ func ( handlers *Handlers ) deleteBackground( c fiber.Ctx , in *deleteBackground
 //     description="The picture's JPEG, for its owner or, for a shared one, anyone signed in.",
 // )
 func ( handlers *Handlers ) getBackground( c fiber.Ctx , in *getBackgroundIn ) ( err error ) {
-	background , get_err := handlers.Backgrounds.Get( in.BackgroundID )
+	background , get_err := handlers.backgrounds( c ).Get( in.BackgroundID )
 	if get_err != nil || background.CanUse( security.UserFrom( c ).ID ) == false {
 		err = notFound( c , models.ErrBackgroundGone.Error() )
 		return
@@ -149,7 +149,7 @@ func ( handlers *Handlers ) getBackground( c fiber.Ctx , in *getBackgroundIn ) (
 		err = c.SendStatus( fiber.StatusNotModified )
 		return
 	}
-	picture , read_err := handlers.Backgrounds.Bytes( background )
+	picture , read_err := handlers.backgrounds( c ).Bytes( background )
 	if read_err != nil {
 		err = serverError( c , read_err )
 		return

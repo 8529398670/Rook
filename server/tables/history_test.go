@@ -268,7 +268,7 @@ func TestRefreshUserUpdatesSeats( t *testing.T ) {
 	person := testUser( t , store , "Ana" )
 	id , _ := hub.Create( person , "Cards" , game.DefaultOptions() )
 	if err := models.SetUserAvatar( store , person.ID , "🦉" , "plum" ); err != nil { t.Fatal( err ) }
-	models.RenameUser( store , person.ID , "Anna" )
+	models.RenameUser( store , person.ID , "Anna" , nil )
 	updated , _ := models.GetUser( store , person.ID )
 	hub.RefreshUser( updated )
 	view , _ := hub.View( id , Viewer{ User: updated } , ViewOptions{} )

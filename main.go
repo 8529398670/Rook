@@ -10,12 +10,16 @@
 //	rook                     run the server
 //	rook manage list-users   account administration
 //	rook config check        create, check, or read config/config.yaml
-//	rook health              exit 0 if the local server answers
+//	rook health              the container's healthcheck
 //	rook version             build information
 package main
 
 import (
+	context "context"
+	embed "embed"
 	fmt "fmt"
+	fs "io/fs"
+	io "io"
 	log "log"
 	os "os"
 	signal "os/signal"
@@ -26,28 +30,90 @@ import (
 
 	fiber "github.com/gofiber/fiber/v3"
 
-	apidoc "rook/server/apidoc"
 	assets "rook/server/assets"
 	bootstrap "rook/server/bootstrap"
 	config "rook/server/config"
 	control "rook/server/control"
 	db "rook/server/db"
-	healthcheck "rook/server/healthcheck"
-	language "rook/server/language"
+	instances "rook/server/instances"
 	livereload "rook/server/livereload"
+	errorpage "rook/server/errorpage"
+	healthcheck "rook/server/healthcheck"
+	jobs "rook/server/jobs"
+	language "rook/server/language"
 	logs "rook/server/logs"
 	manage "rook/server/manage"
 	middleware "rook/server/middleware"
-	models "rook/server/models"
 	routes "rook/server/routes"
 	security "rook/server/security"
 	static "rook/server/static"
 	stream "rook/server/stream"
-	tables "rook/server/tables"
 )
 
-// A few browsers with the Activity log open is all there should ever be.
-const logStreamLimit = 8
+// How long a shutdown waits, first for requests to finish and then for
+// background jobs. Together they have to fit inside what scripts/lib.sh and
+// `docker stop` allow before they kill the process (--stop-timeout in
+// docker/run.sh).
+const (
+	drainWait   = 10 * time.Second
+	jobStopWait = 5 * time.Second
+	// A few browsers with the Logs screen open is all there should ever be.
+	logStreamLimit = 8
+)
+
+// The frontend and every shipped YAML file, compiled into the binary.
+//
+// This is what makes scripts/build.sh able to produce one file that runs
+// anywhere: no ./static directory to ship alongside it, no language.yaml to
+// forget, and the defaults a missing config key falls back to always present.
+// The directives have to live in a package at the module root, because
+// go:embed cannot reference paths outside its own package directory -- which
+// is why they are here rather than in server/assets or server/config.
+//
+// "all:" includes files whose names begin with "." or "_", which a normal
+// embed pattern skips.
+var (
+	//go:embed all:static
+	embeddedStaticRoot embed.FS
+
+	//go:embed config/language.yaml
+	embeddedLanguage []byte
+
+	// Embedded only, unlike language.yaml: it describes the routes compiled
+	// into this binary, so a copy on disk could only disagree with them.
+	//go:embed config/api.json
+	embeddedOpenAPI []byte
+	// The same reference as tables for people, which /docs/api renders.
+	//go:embed config/api.md
+	embeddedAPIDoc []byte
+
+
+	//go:embed config/defaults.yaml
+	embeddedDefaults []byte
+
+	//go:embed config/example_header.yaml
+	embeddedExampleHeader []byte
+
+	// The names random bots can be given, used when game.bot_names_file is
+	// left at its default and the file is not on disk (routes.LoadBotNames).
+	//go:embed misc/biblical-persons.csv
+	embeddedBotNames []byte
+)
+
+// The config package needs the defaults before anything else runs -- every
+// subcommand, including `config init`, starts from them.
+func init() {
+	config.UseEmbedded( embeddedDefaults , embeddedExampleHeader )
+}
+
+// embeddedStatic re-roots the embedded tree at ./static, so a request for
+// "css/style.css" does not have to know it lives at "static/css/style.css"
+// inside the binary. This makes it interchangeable with the os.Root
+// filesystem server/assets opens for ./static on disk.
+func embeddedStatic() ( fsys fs.FS , err error ) {
+	fsys , err = fs.Sub( embeddedStaticRoot , "static" )
+	return
+}
 
 // Stamped by scripts/build.sh via -ldflags. The defaults are what you get from a
 // plain `go build`, which is a useful signal in itself.
@@ -89,11 +155,14 @@ func main() {
 				version , commit , buildDate , runtime.GOOS , runtime.GOARCH , runtime.Version() )
 			return
 		case "-h" , "--help" , "help":
-			fmt.Printf( "Rook %s\n\nUsage:\n  rook                 run the web server\n  rook manage <cmd>    account administration\n  rook config <cmd>    create, check, or read config.yaml\n  rook health          exit 0 if the local server answers\n  rook version         build information\n\n" , version )
-			manage.Usage()
-			fmt.Println( "" )
-			config.CommandUsage()
+			printUsage( os.Stdout )
 			return
+		default:
+			// Like `python -m app`: a mistyped command must not start the
+			// server, which would sit there looking as if it had worked.
+			printUsage( os.Stderr )
+			fmt.Fprintf( os.Stderr , "error: unknown command %q\n" , os.Args[ 1 ] )
+			os.Exit( 1 )
 		}
 	}
 
@@ -102,12 +171,24 @@ func main() {
 	}
 }
 
+// printUsage lists every command the binary takes: its own, then manage's and
+// config's.
+func printUsage( out io.Writer ) {
+	fmt.Fprintf( out , "Rook %s\n\nUsage:\n  rook                 run the web server\n  rook manage <cmd>    account administration\n  rook config <cmd>    create, check, or read config.yaml\n  rook health          exit 0 if the local server answers\n  rook version         build information\n\n" , version )
+	fmt.Fprint( out , manage.UsageText() )
+	fmt.Fprintln( out , "" )
+	fmt.Fprint( out , config.CommandUsageText() )
+}
+
 func run() ( err error ) {
 	cfg , err := config.Load()
 	if err != nil { return }
 	if cfg.RotationPending {
 		err = config.ErrRotationPending
 		return
+	}
+	if cfg.RotationFinished {
+		log.Printf( "[secret] finished a key rotation that had been cut short; the new key is in %s" , cfg.SecretFile )
 	}
 
 	embedded , err := embeddedStatic()
@@ -121,48 +202,75 @@ func run() ( err error ) {
 	bundle , err := assets.Resolve( cfg.StaticDir , cfg.LanguageFile , embedded , embeddedLanguage )
 	if err != nil { return }
 
-	store , err := db.Open( cfg )
+	// control.db and every instance's database (spec INST-1, INST-3). A
+	// server from before instances is moved into one here, before serving
+	// (INST-40).
+	manager , err := instances.Open( cfg )
 	if err != nil { return }
-	defer store.Close()
+	defer manager.Close()
 
 	lang , err := language.Parse( bundle.LanguageYAML )
 	if err != nil { return }
 
+	error_pages := errorpage.New( lang )
+
 	static_server , err := static.New( bundle.Static )
 	if err != nil { return }
+	static_server.NotFound = error_pages.NotFound( static_server.NotFound )
 
-	if err = bootstrap.EnsureFirstAdmin( store , cfg , "Admin" ); err != nil { return }
+	if err = bootstrap.EnsureFirstAdmin( manager , cfg , "Owner" ); err != nil { return }
+
+	// The running configuration. config.yaml can change while the server
+	// runs -- from the owner's Settings screen, or by hand -- and everything
+	// that reads a setting per request reads it from here. cfg stays what
+	// the server started with: the listener, the database, the control
+	// socket and every [restart] setting.
+	settings := config.NewHolder( cfg )
 
 	// The control socket is what lets `manage` run against a live server.
 	// bolt hands the database to exactly one process, so without it every
 	// admin command would need the server stopped first. It is started after
 	// the database opens, which means the socket existing is itself proof
 	// that a live process holds the lock.
-	control_server , err := control.Listen( store , cfg )
+	control_server , err := control.Listen( manager , settings )
 	if err != nil { return }
 	defer control_server.Close()
-
-	// Every card table, loaded from the database so games survive a
-	// restart. Closed before the database: it stops the bot timers and ends
-	// the open event streams, which would otherwise hold shutdown open.
-	hub , err := tables.New( store , cfg )
-	if err != nil { return }
-	defer hub.Close()
 
 	// The activity log writes from its own goroutine; Close, deferred here,
 	// runs after the server has stopped, so the last requests make it to disk.
 	logger := logs.New( cfg.Logs , cfg.SecretKey , cfg.EncryptAtRest )
-	log_stream := stream.NewHub( logStreamLimit )
-	logger.OnFlushed( func() { log_stream.Publish( "changed" , "1" ) } )
+	logger.Scoped( manager.LogScopes() )
+	log_stream := stream.NewHubs( logStreamLimit )
+	logger.OnFlushed( func( scope string ) { log_stream.Publish( scope , "changed" , "1" ) } )
 	logger.Start()
 	defer logger.Close()
 	logger.System( logs.LevelInfo , "server started" , map[string]any{ "version": version } )
 	defer logger.System( logs.LevelInfo , "server stopped" , nil )
+	if cfg.SecretMigrated {
+		logger.System( logs.LevelWarn , "secret key moved to secret.key" , map[string]any{ "config": cfg.ConfigFile , "secret": cfg.SecretFile } )
+	}
 
-	guard := security.New( store , cfg )
-	handlers := routes.New( store , cfg , guard , lang , static_server , hub )
-	handlers.Version = version
+	// A change to config.yaml reaches the activity log's own settings, and
+	// is reported on stdout and in the log itself.
+	settings.OnChange( func( _ *config.Config , next *config.Config ) {
+		logger.Apply( next.Logs )
+	} )
+	settings.Report = func( level string , message string , detail map[string]any ) {
+		log.Printf( "[config] %s" , message )
+		logger.System( level , message , detail )
+	}
+	stop_watching := settings.Watch( 2 * time.Second )
+	defer close( stop_watching )
+
+	guard := security.New( manager , settings )
+	handlers := routes.New( manager , settings , guard , lang , static_server , version )
 	handlers.Skill , handlers.SkillCommit = skill , skillCommit
+	// Every instance's card room (server/tables), loaded from its database so
+	// games survive a restart. Closed before the instances: it stops the bot
+	// timers, ends the open event streams and gives each database back.
+	hubs := handlers.Hubs
+	defer hubs.Close()
+	handlers.LoadBotNames( embeddedBotNames )
 	// Tell open pages about a change to the frontend (server.live_reload).
 	// See server/livereload.
 	if cfg.LiveReloads( version , bundle.StaticDir ) {
@@ -170,10 +278,22 @@ func run() ( err error ) {
 		defer handlers.LiveReload.Close()
 	}
 	handlers.Logs = logger
-	handlers.LogStream = log_stream
+	registry := jobs.New( manager.Control() , logger )
+	jobs.Housekeeping( registry , manager , logger , settings )
+	// Rook: a finished or abandoned table is dropped once it has been idle
+	// game.table_retention_hours, in each instance's own card room.
+	registry.Register( "purge-tables" , time.Hour , jobs.PerScope( manager , func( store *db.Store ) jobs.Func {
+		return func() ( note string , err error ) {
+			hub , hub_err := hubs.For( store.Scope() )
+			if hub_err != nil { return }
+			note = fmt.Sprintf( "removed %d old tables" , hub.Purge() )
+			return
+		}
+	} ) )
+	handlers.Jobs = registry
 	handlers.OpenAPI = embeddedOpenAPI
 	handlers.APIDoc = embeddedAPIDoc
-	handlers.LoadBotNames( embeddedBotNames )
+	handlers.LogStreams = log_stream
 
 	app := fiber.New( fiber.Config{
 		AppName: cfg.ProjectName,
@@ -187,45 +307,43 @@ func run() ( err error ) {
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  75 * time.Second,
 		// Forwarded headers are believed only from the configured proxies,
-		// and only once validated as IP addresses -- see trusted_proxies in
-		// config.example.yaml. Without the allowlist fiber trusts no proxy.
+		// and only once validated as IP addresses -- see server.trust_proxy
+		// in config.yaml. Without the allowlist fiber trusts no proxy at all.
 		TrustProxy:         cfg.TrustProxy,
 		TrustProxyConfig:   fiber.TrustProxyConfig{ Proxies: cfg.TrustedProxies },
 		EnableIPValidation: true,
 		ProxyHeader:        proxyHeader( cfg ),
-		ErrorHandler: func( c fiber.Ctx , handler_err error ) ( response_err error ) {
-			// Never hand an internal error message to a client. The detail
-			// goes to the log, where the operator can see it.
-			code := fiber.StatusInternalServerError
-			var fiber_err *fiber.Error
-			if ok := asFiberError( handler_err , &fiber_err ); ok {
-				code = fiber_err.Code
-			}
-			if code >= 500 {
-				log.Printf( "[error] %s %s: %v" , c.Method() , c.Path() , handler_err )
-			}
-			// Every 4xx carries a machine-readable code (portal contract v3).
-			response_err = c.Status( code ).JSON( apidoc.ErrorBody( code , statusText( code ) , "" ) )
-			return
-		},
+		ErrorHandler:       middleware.NewErrorHandler( error_pages , settings ),
 	} )
 
-	// RequestID comes first, outside Recover: a panic still has to carry a
-	// reference the activity log can find.
+	// RequestID and Metrics come first, outside Recover: a panic still has to
+	// carry a reference and be counted, and neither depends on the activity
+	// log being on.
 	app.Use( middleware.RequestID() )
 	app.Use( middleware.NoStore() )
-	app.Use( middleware.Recover( cfg ) )
-	app.Use( middleware.SecurityHeaders( cfg ) )
-	app.Use( middleware.RateLimit( cfg , logger ) )
+	app.Use( middleware.Recover( settings ) )
+	app.Use( middleware.SecurityHeaders( settings ) )
+	app.Use( middleware.RateLimit( settings , logger ) )
 	app.Use( middleware.RequestLog( logger ) )
 
 	handlers.Register( app )
+	// Open every instance's card room now, so a computer player whose turn it
+	// was when the server stopped plays on without waiting for a visitor.
+	hubs.Start()
 
-	stop_purging := startPurgeLoop( store , hub )
-	defer close( stop_purging )
+	// Background work: see server/jobs. Stop is deferred after the logger and
+	// the store, so it runs before they close, and a job finishing during the
+	// wait can still write to both.
+	registry.Start()
+	defer registry.Stop( jobStopWait )
 
 	// Shut down on a signal rather than being killed, so in-flight requests
 	// finish and bolt closes cleanly instead of leaving a locked file behind.
+	// Listen only waits for that drain when it is given a context to watch:
+	// without one it returns as the listener closes, and the deferred closes
+	// above would run underneath requests still being answered.
+	draining , drain := context.WithCancel( context.Background() )
+	defer drain()
 	shutdown := make( chan os.Signal , 1 )
 	signal.Notify( shutdown , os.Interrupt , syscall.SIGTERM )
 	go func() {
@@ -236,26 +354,30 @@ func run() ( err error ) {
 		// database that is about to close would fail confusingly.
 		control_server.Close()
 		// Streams never finish by themselves, so the drain would wait out its
-		// whole timeout for any Activity log screen left open.
+		// whole timeout for any page left open.
 		log_stream.Close()
 		// A page waiting on a save is answered now rather than in 25 seconds.
 		if handlers.LiveReload != nil { handlers.LiveReload.Close() }
-		hub.Close()
-		app.ShutdownWithTimeout( 10 * time.Second )
+		// The card rooms' event streams never finish by themselves either.
+		hubs.Close()
+		drain()
 	}()
 
 	log.Printf( "[start] %s %s listening on %s (secure cookies: %v)" , cfg.ProjectName , version , cfg.ListenAddress() , cfg.SecureCookies )
 	log.Printf( "[url]    %s  (from %s)" , cfg.URL , cfg.URLSource )
 	if cfg.ConfigCreated {
-		log.Printf( "[config] %s (created)" , cfg.ConfigFile )
+		log.Printf( "[config] %s (created; edits apply while the server runs)" , cfg.ConfigFile )
 	} else {
-		log.Printf( "[config] %s" , cfg.ConfigFile )
+		log.Printf( "[config] %s (edits apply while the server runs)" , cfg.ConfigFile )
 	}
 	switch {
-	case cfg.SecretAdopted != "":
-		log.Printf( "[secret] %s (copied from %s, where Rook kept it before config/; that file is left as it was)" , cfg.SecretFile , cfg.SecretAdopted )
 	case cfg.SecretMigrated:
-		log.Printf( "[secret] %s (moved out of %s)" , cfg.SecretFile , cfg.ConfigFile )
+		log.Printf( "[secret] %s" , cfg.SecretFile )
+		log.Printf( "[secret] ================================================================" )
+		log.Printf( "[secret] MOVED server.secret_key out of %s" , cfg.ConfigFile )
+		log.Printf( "[secret] into %s (mode 0600). config.yaml holds no secret now." , cfg.SecretFile )
+		log.Printf( "[secret] Back secret.key up with the database: nothing else can read it." )
+		log.Printf( "[secret] ================================================================" )
 	case cfg.SecretCreated:
 		log.Printf( "[secret] %s (created, with a new key -- back it up)" , cfg.SecretFile )
 	default:
@@ -270,7 +392,11 @@ func run() ( err error ) {
 	}
 	log.Printf( "[assets] %s" , bundle.Source )
 	log.Printf( "[control] %s" , control_server.Path() )
-	err = app.Listen( cfg.ListenAddress() , fiber.ListenConfig{ DisableStartupMessage: true } )
+	err = app.Listen( cfg.ListenAddress() , fiber.ListenConfig{
+		DisableStartupMessage: true,
+		GracefulContext:       draining,
+		ShutdownTimeout:       drainWait,
+	} )
 	return
 }
 
@@ -278,61 +404,5 @@ func proxyHeader( cfg *config.Config ) ( result string ) {
 	if cfg.TrustProxy {
 		result = cfg.ProxyHeader
 	}
-	return
-}
-
-func asFiberError( err error , out **fiber.Error ) ( ok bool ) {
-	converted , ok := err.( *fiber.Error )
-	if ok {
-		*out = converted
-	}
-	return
-}
-
-func statusText( code int ) ( result string ) {
-	switch {
-	case code == fiber.StatusNotFound:
-		result = "not found"
-	case code == fiber.StatusUnauthorized:
-		result = "not authenticated"
-	case code == fiber.StatusForbidden:
-		result = "forbidden"
-	case code == fiber.StatusTooManyRequests:
-		result = "too many requests"
-	case code >= 500:
-		result = "internal error"
-	default:
-		result = "bad request"
-	}
-	return
-}
-
-// startPurgeLoop drops expired sessions, expired login tokens, and API keys
-// that have been dead long enough to stop being worth listing. None of it is a
-// correctness issue -- every one of those is already refused on read -- so this
-// runs quietly in the background purely to keep the bolt file from growing
-// forever. Card tables are the one exception that is policy rather than
-// housekeeping: a finished or abandoned table is dropped once it has been
-// idle for TABLE_RETENTION_HOURS.
-func startPurgeLoop( store *db.Store , hub *tables.Hub ) ( stop chan struct{} ) {
-	stop = make( chan struct{} )
-	go func() {
-		ticker := time.NewTicker( time.Hour )
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ticker.C:
-				sessions , _ := models.PurgeExpiredSessions( store )
-				tokens , _ := models.PurgeExpiredLoginTokens( store )
-				keys , _ := models.PurgeDeadAPIKeys( store )
-				old_tables := hub.Purge()
-				if sessions > 0 || tokens > 0 || keys > 0 || old_tables > 0 {
-					fmt.Printf( "[purge] removed %d expired sessions, %d expired login tokens, %d dead api keys, %d old tables\n" , sessions , tokens , keys , old_tables )
-				}
-			}
-		}
-	}()
 	return
 }

@@ -104,7 +104,7 @@ func ( hub *Hub ) scheduleBot( table *Table ) {
 	}
 	if state.Turn < 0 || table.computerMoves( state.Turn ) == false { return }
 
-	delay := hub.cfg.BotDelay
+	delay := hub.conf.Get().BotDelay
 	if state.Phase == game.PhasePlaying && len( state.Trick.Plays ) == 0 && len( state.Completed ) > 0 {
 		// A trick just finished: leave it on the table long enough to read
 		// before a bot leads the next one -- at least the table's pause

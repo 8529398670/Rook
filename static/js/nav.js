@@ -19,7 +19,22 @@ const Nav = {
     // Admin page under Settings -- players, game settings, everyone's API
     // keys -- and the activity log are the owner's alone, as on the server.
     Dom.show( Dom.get( "sidebar-invites" ) , me.can_invite === true );
-    Dom.show( Dom.get( "sidebar-admin" ) , me.owner === true );
+    Dom.show( Dom.get( "sidebar-admin" ) , me.game_admin === true );
+    // The owner's seat in this instance goes back to the owner console
+    // through a one-time link to the control session, which opens on the
+    // console's own sign-in page (two-factor and all).
+    if ( me.kind === "owner" && me.scope !== "c" ) {
+      const back = Dom.get( "back-to-control" );
+      back.hidden = false;
+      back.addEventListener( "click" , async () => {
+        try {
+          const link = await Api.post( "/api/owner/control" );
+          window.location.assign( link.login_path );
+        } catch ( error ) {
+          App.showError( error.message );
+        }
+      } );
+    }
     this.renderUser();
 
     Dom.get( "sidebar-toggle" ).addEventListener( "click" , () => this.toggle() );

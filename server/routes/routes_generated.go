@@ -61,27 +61,36 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetHintLevel , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "POST" , "/api/account/login-link" , apidoc.Op{
-		Summary: "Create my login link",
-		Description: "A one-time link that signs your own account in on a browser or another device. An API key may ask only if your account let it, from a browser session (POST /api/keys/{key_id}/sign-in); its link works for at most 15 minutes. Answers with login_path.",
+	apidoc.Mount( app , "POST" , "/api/account/login-link" , apidoc.Op{
+		Summary: "A login link for yourself",
+		Description: "A link that signs your own account in on a browser or another device. An API key may ask only if your account let it, from a browser session (POST /api/keys/{key_id}/sign-in); its link works once, for at most 15 minutes.",
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.CreateMyLoginLink , handlers.Guard.RequireLogin )
+	} , handlers.createMyLoginLink , handlers.Guard.RequireLogin )
+	apidoc.Mount( app , "POST" , "/api/account/login-link/cancel" , apidoc.Op{
+		Summary: "Stop your own login link working",
+		Description: "Void your account's live login link without making a new one. Devices it already signed in stay signed in. Answers with removed: 0 or 1.",
+		Tag: "Account",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.cancelMyLoginLink , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/account/partner-bot-outbids" , apidoc.Op{
 		Summary: "Set partner bot outbids",
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetPartnerBotOutbids , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "POST" , "/api/account/pin" , apidoc.Op{
-		Summary: "Set pin",
+	apidoc.Mount( app , "POST" , "/api/account/pin" , apidoc.Op{
+		Summary: "Set or clear your PIN",
 		Tag: "Account",
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.SetPin , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "POST" , "/api/account/rename" , apidoc.Op{
-		Summary: "Rename account",
+		Access: apidoc.SessionOnly,
+		Feature: "invite_links",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.setPin , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/account/rename" , apidoc.Op{
+		Summary: "Rename your account",
+		Description: "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen.",
 		Tag: "Account",
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.RenameAccount , handlers.Guard.RequireLogin )
+		Errors: []int{ 400 , 401 , 403 , 409 },
+	} , handlers.renameAccount , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "GET" , "/api/account/sessions" , apidoc.Op{
 		Summary: "Your signed-in devices",
 		Description: "Where your account is signed in, a page at a time: id, when it started and was last seen, the browser, and the name you gave it. Through an API key no device is current. next is the offset of the following page, or null on the last one.",
@@ -123,6 +132,27 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "appearance",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.setMyThemes , handlers.Guard.RequireLogin )
+	apidoc.Mount( app , "POST" , "/api/account/two-factor/confirm" , apidoc.Op{
+		Summary: "Turn two-factor on",
+		Tag: "Account",
+		Access: apidoc.SessionOnly,
+		Feature: "two_factor",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.confirmTwoFactor , handlers.featureGuards()[ "two_factor" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/account/two-factor/disable" , apidoc.Op{
+		Summary: "Turn two-factor off",
+		Tag: "Account",
+		Access: apidoc.SessionOnly,
+		Feature: "two_factor",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.disableTwoFactor , handlers.featureGuards()[ "two_factor" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/account/two-factor/start" , apidoc.Op{
+		Summary: "Begin two-factor setup",
+		Tag: "Account",
+		Access: apidoc.SessionOnly,
+		Feature: "two_factor",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.startTwoFactor , handlers.featureGuards()[ "two_factor" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
 	apidoc.MountStream( app , "POST" , "/api/activity" , apidoc.Op{
 		Summary: "Report activity",
 		Tag: "Global chat",
@@ -139,68 +169,141 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		ReplyType: "application/json",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.uploadSharedBackground , handlers.Guard.RequireAdmin )
-	apidoc.MountStream( app , "GET" , "/api/admin/invite-links" , apidoc.Op{
+	apidoc.Mount( app , "GET" , "/api/admin/invite-links" , apidoc.Op{
 		Summary: "List invite links",
-		Description: "Rook's multi-use sign-up links, newest first: label, places used and left, expiry, and whether each still works. limit is 1-500 (default 500). The links themselves are never shown again after creation. Answers {invite_links: [...]}.",
+		Description: "Group invite links, a page at a time: label, places used and left, expiry, and whether each still works. The links themselves are never shown again after creation. next is the offset of the following page, or null on the last one.",
 		Tag: "Invite links",
 		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.ListPortalInviteLinks , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/invite-links" , apidoc.Op{
+		Feature: "invite_links",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.listInviteLinks , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/invite-links" , apidoc.Op{
 		Summary: "Create an invite link",
-		Description: "One link for a group: each person who opens it types a name and joins as a new account with role user, up to max_uses people (default 10), for days days (default 7). role may be left out or be user: Rook's sign-up links make no other role. Answers with join_path (/join/<credential>, shown only now) and the link's details.",
+		Description: "One link for a group: each person who opens it joins as a new account with role (user, the default, or viewer), up to max_uses people, for days days.",
 		Tag: "Invite links",
 		Role: apidoc.Admin,
+		Feature: "invite_links",
 		Status: 201,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.CreatePortalInviteLink , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/invite-links/{link_id}/revoke" , apidoc.Op{
-		Summary: "Switch off an invite link",
-		Description: "Stop an invite link from letting anyone else join or sign in through it. Accounts it already made keep working.",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.createInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/invite-links/{link_id}/delete" , apidoc.Op{
+		Summary: "Delete an invite link",
+		Description: "Take an invite link off the list and stop it working. The accounts it made stay.",
 		Tag: "Invite links",
 		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.RevokePortalInviteLink , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "GET" , "/api/admin/keys" , apidoc.Op{
-		Summary: "List all API keys",
-		Tag: "Admin",
+		Feature: "invite_links",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.deleteInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/invite-links/{link_id}/limits" , apidoc.Op{
+		Summary: "Change an invite link's places and expiry",
+		Description: "Set how many people the link may take in (never fewer than have joined) and, when days is given, a new expiry counted from now. The link then counts as this key's: revoking the key switches it off.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.setInviteLinkLimits , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/invite-links/{link_id}/rename" , apidoc.Op{
+		Summary: "Rename an invite link",
+		Description: "Change the label people see on an invite link's join page (1-80 characters). expect, when given, is the label you think it has now.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.renameInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/invite-links/{link_id}/restore" , apidoc.Op{
+		Summary: "Undo deleting an invite link",
+		Description: "Bring back an invite link deleted in the last few minutes, working as before. The link then counts as this key's: revoking the key switches it off.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.restoreInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/invite-links/{link_id}/revoke" , apidoc.Op{
+		Summary: "Switch off an invite link",
+		Description: "Stop an invite link from letting anyone else join or sign in through it. Accounts it already made keep working. Cannot be switched back on.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.revokeInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/invite-links/{link_id}/switch-on" , apidoc.Op{
+		Summary: "Switch an invite link back on",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.switchOnInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "GET" , "/api/admin/keys" , apidoc.Op{
+		Summary: "Every key in the app",
+		Tag: "API keys",
 		Access: apidoc.SessionOnly,
 		Role: apidoc.Admin,
-		OwnerOnly: true,
 		Feature: "api_keys",
-		Errors: []int{ 401 , 403 , 404 },
-	} , handlers.ListAllAPIKeys , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession , handlers.RequireOwner )
-	apidoc.MountStream( app , "POST" , "/api/admin/keys/{key_id}/delete" , apidoc.Op{
-		Summary: "Delete any API key",
-		Tag: "Admin",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.listAllAPIKeys , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/admin/keys" , apidoc.Op{
+		Summary: "Create a key that acts as someone else",
+		Description: "Any admin may do this for an ordinary user, and only the owner for another admin. Nobody may do it for the owner. The key records who made it and shows that to the person it acts as.",
+		Tag: "API keys",
 		Access: apidoc.SessionOnly,
 		Role: apidoc.Admin,
-		OwnerOnly: true,
 		Feature: "api_keys",
+		Status: 201,
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.DeleteAnyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession , handlers.RequireOwner )
-	apidoc.MountStream( app , "POST" , "/api/admin/keys/{key_id}/revoke" , apidoc.Op{
-		Summary: "Revoke any API key",
-		Description: "Stops the key at once, and every key it made, down the chain. Needs a browser session or a key with may_mint_keys (any other key gets 403 key_minting_off), which may not revoke the owner's keys. Follows the owner ladder: nobody revokes the owner's keys this way, and only the owner revokes another admin's.",
-		Tag: "Admin",
+	} , handlers.createAPIKeyForUser , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/admin/keys/{key_id}/delete" , apidoc.Op{
+		Summary: "Delete anyone's key",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
 		Role: apidoc.Admin,
 		Feature: "api_keys",
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.RevokeAnyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
+	} , handlers.deleteAnyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/admin/keys/{key_id}/expiry" , apidoc.Op{
+		Summary: "Change when anyone's key expires",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Admin,
+		Feature: "api_keys",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.setAnyAPIKeyExpiry , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/admin/keys/{key_id}/rename" , apidoc.Op{
+		Summary: "Rename anyone's key",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Admin,
+		Feature: "api_keys",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.renameAnyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/admin/keys/{key_id}/restore" , apidoc.Op{
+		Summary: "Undo deleting anyone's key",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Admin,
+		Feature: "api_keys",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.restoreAnyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/admin/keys/{key_id}/revoke" , apidoc.Op{
+		Summary: "Revoke anyone's key",
+		Description: "Stops the key at once, and every key it made, down the chain. Needs a browser session or a key with may_mint_keys (any other key gets 403 key_minting_off), which may not revoke the owner's keys.",
+		Tag: "API keys",
+		Role: apidoc.Admin,
+		Feature: "api_keys",
+		MCPHTTP: "Manages API keys, which no MCP tool does.",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.revokeAnyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin )
 	apidoc.MountStream( app , "GET" , "/api/admin/settings" , apidoc.Op{
 		Summary: "Get settings",
 		Tag: "Admin",
 		Role: apidoc.Admin,
-		OwnerOnly: true,
-		Errors: []int{ 401 , 403 },
-	} , handlers.GetSettings , handlers.Guard.RequireAdmin , handlers.RequireOwner )
+		Errors: []int{ 401 , 403 , 404 },
+	} , handlers.GetSettings , handlers.Guard.RequireAdmin , handlers.Guard.RequireInstanceAdmin )
 	apidoc.MountStream( app , "POST" , "/api/admin/settings" , apidoc.Op{
 		Summary: "Save settings",
 		Tag: "Admin",
 		Role: apidoc.Admin,
-		OwnerOnly: true,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.SaveSettings , handlers.Guard.RequireAdmin , handlers.RequireOwner )
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.SaveSettings , handlers.Guard.RequireAdmin , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "GET" , "/api/admin/theme-defaults" , apidoc.Op{
 		Summary: "Default themes",
 		Description: "The theme list everyone without their own list sees. themes is null while the built-in ones apply.",
@@ -217,21 +320,21 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "appearance",
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.setThemeDefaults , handlers.Guard.RequireAdmin )
-	apidoc.MountStream( app , "GET" , "/api/admin/users" , apidoc.Op{
+	apidoc.Mount( app , "GET" , "/api/admin/users" , apidoc.Op{
 		Summary: "List users",
-		Description: "Accounts, a page at a time, including disabled ones. q narrows by name; limit is 1-500 (default 500). next is the offset of the following page, or null on the last one.",
+		Description: "Accounts, a page at a time, including disabled ones, with each one's role and which is the owner. next is the offset of the following page, or null on the last one.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.ListUsers , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users" , apidoc.Op{
-		Summary: "Create user",
-		Description: "Make a new account and its first one-time login link, to hand to the person. role is admin, user or viewer. account_expires_at (RFC 3339, optional) is when the account stops working; omit it for never. Answers with user_id and login_path.",
+	} , handlers.listUsers , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users" , apidoc.Op{
+		Summary: "Create an account",
+		Description: "Make a new account and its first login link, to hand to the person. role is admin, user or viewer (reads only). account_expires_at, when given, is when the account stops working. Answers with user_id and the link.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Status: 201,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.CreateUser , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
+		Errors: []int{ 400 , 401 , 403 , 409 },
+	} , handlers.createUser , handlers.Guard.RequireAdmin )
 	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/avatar" , apidoc.Op{
 		Summary: "Admin set avatar",
 		Tag: "Admin",
@@ -262,67 +365,89 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetUserCanUndo , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/delete" , apidoc.Op{
-		Summary: "Delete user",
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/cancel-login-link" , apidoc.Op{
+		Summary: "Stop an account's login link working",
+		Description: "Void an account's live login link without making a new one: a link that went somewhere it should not have.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.DeleteUser , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/disabled" , apidoc.Op{
-		Summary: "Set user disabled",
-		Tag: "Admin",
-		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.SetUserDisabled , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/expiry" , apidoc.Op{
-		Summary: "Set when an account expires",
-		Description: "expires_at is when the account stops working (RFC 3339), or null for never. Once it passes the account counts as disabled: sign-in, its sessions and its keys stop. It must be in the future. The owner's account never expires, and nobody sets their own.",
-		Tag: "Admin",
-		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.SetUserExpiry , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "GET" , "/api/admin/users/{user_id}/keys" , apidoc.Op{
-		Summary: "List a user's API keys",
-		Description: "{keys: [key rows]}; each row has minted_by_key (the key that made it, or empty). A key calling needs may_mint_keys (403 key_minting_off). Follows the owner ladder: nobody lists the owner's keys this way, and only the owner lists another admin's.",
-		Tag: "Admin",
-		Role: apidoc.Admin,
-		Feature: "api_keys",
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.ListUserAPIKeys , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/keys" , apidoc.Op{
-		Summary: "Make a key for a user",
-		Description: "name 1-80, role admin, user or viewer (capped at the account's role), expires_in_days 1-365 (required). Answers with the key row and its credential, shown once. A key calling needs may_mint_keys (403 key_minting_off). Never for the owner's account.",
+	} , handlers.cancelLoginLink , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/delete" , apidoc.Op{
+		Summary: "Delete an account",
+		Description: "Remove an account for good, with its sessions, login link and API keys.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.deleteUser , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/disabled" , apidoc.Op{
+		Summary: "Disable or enable a user",
+		Description: "Switch an account off (disabled: true) or back on (false). Disabling signs it out everywhere and voids its live login link; its API keys stop working while it is off. Reversible. The owner and your own account cannot be disabled.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.setUserDisabled , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/expiry" , apidoc.Op{
+		Summary: "Set when an account expires",
+		Description: "expires_at is when the account stops working (RFC 3339), or null for never. Once it passes the account counts as disabled: sign-in, its sessions and its keys stop, and housekeeping disables it and revokes its access. A later expiry does not re-enable an account housekeeping already disabled. It must be in the future. The owner's account never expires, nobody sets their own, and only the owner sets an admin's.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.setUserExpiry , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "GET" , "/api/admin/users/{user_id}/keys" , apidoc.Op{
+		Summary: "An account's keys",
+		Description: "One account's keys, revoked and expired ones included, newest first. Each row says which key minted it (minted_by_key, empty when a person made it). Needs a browser session or a key with may_mint_keys; any other key gets 403 key_minting_off. Follows the owner ladder: nobody lists the owner's keys this way, and only the owner lists another admin's.",
+		Tag: "API keys",
+		Role: apidoc.Admin,
 		Feature: "api_keys",
+		MCPHTTP: "Manages API keys, which no MCP tool does.",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.listUserAPIKeys , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/keys" , apidoc.Op{
+		Summary: "Make a key for an account",
+		Description: "Needs a browser session or a key the owner allowed to make keys (may_mint_keys); any other key gets 403 key_minting_off. The role is capped at the account's own; expires_in_days is required (1-365). Never for the owner. The new key records the key that made it, can never make keys or sign-in links itself, and is revoked when that key is revoked or deleted. Answers with the key and its credential, shown only now.",
+		Tag: "API keys",
+		Role: apidoc.Admin,
+		Feature: "api_keys",
+		MCPHTTP: "Makes an API key, which no MCP tool does.",
 		Status: 201,
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.MintKeyForUser , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/reissue-login" , apidoc.Op{
-		Summary: "Reissue login",
-		Description: "A fresh one-time login link for an account, for someone who lost their device or their link. Answers with user_id and login_path.",
+	} , handlers.mintKeyForUser , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/reissue-login" , apidoc.Op{
+		Summary: "A new login link for an account",
+		Description: "For someone who lost their device or their link: a fresh login link for their account.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.ReissueLogin , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/rename" , apidoc.Op{
-		Summary: "Admin rename user",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.reissueLogin , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/rename" , apidoc.Op{
+		Summary: "Rename someone",
+		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.AdminRenameUser , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/revoke-access" , apidoc.Op{
-		Summary: "Revoke access",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.renameUser , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/reset-two-factor" , apidoc.Op{
+		Summary: "Turn off an account's two-factor",
+		Description: "For someone who lost both their phone and their recovery codes: switches their two-factor sign-in off so a login link lets them in again. Only the owner resets an admin's; the owner's is reset from a shell.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.RevokeAccess , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
-	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/role" , apidoc.Op{
-		Summary: "Admin set role",
+		Feature: "two_factor",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.resetTwoFactor , handlers.featureGuards()[ "two_factor" ] , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/revoke-access" , apidoc.Op{
+		Summary: "Revoke a user's access",
+		Description: "For an account that may be compromised: ends every session and voids its live login link and every API key it holds, at once.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.AdminSetRole , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.revokeAccess , handlers.Guard.RequireAdmin )
+	apidoc.Mount( app , "POST" , "/api/admin/users/{user_id}/role" , apidoc.Op{
+		Summary: "Change an account's role",
+		Description: "Make an account an admin, an ordinary user, or a viewer, who may read but change nothing. Only the owner takes an admin's rights away; the owner is always an admin, and nobody changes their own role. Becoming an admin ends the account's sessions and live login link. Inside an instance, only the owner makes or unmakes an instance_admin, and an instance_admin may take an admin's rights away.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.setUserRole , handlers.Guard.RequireAdmin )
 	apidoc.Mount( app , "GET" , "/api/admin/users/{user_id}/sessions" , apidoc.Op{
 		Summary: "An account's signed-in devices",
 		Description: "Where an account is signed in: every session, with when it started and was last seen. Addresses are shown to the owner and service accounts only. Nobody sees the owner's, and only the owner sees another admin's.",
@@ -349,15 +474,19 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	apidoc.MountStream( app , "GET" , "/api/api.json" , apidoc.Op{
 		Summary: "This document",
 		Tag: "Monitoring",
+		Feature: "openapi",
+		MCPHTTP: "The API reference itself; GET /api/mcp.json is the MCP one.",
 		ReplyType: "application/json",
 		Errors: []int{ 401 , 404 },
-	} , handlers.GetOpenAPI , handlers.Guard.RequireLogin )
+	} , handlers.getOpenAPI , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/api.md" , apidoc.Op{
 		Summary: "The API reference as Markdown tables for people",
 		Tag: "Monitoring",
+		Feature: "openapi",
+		MCPHTTP: "The API reference itself, for people; GET /api/api.json is the same as JSON.",
 		ReplyType: "text/markdown",
 		Errors: []int{ 401 , 404 },
-	} , handlers.GetAPIDoc , handlers.Guard.RequireLogin )
+	} , handlers.getAPIDoc , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/backgrounds/{background_id}" , apidoc.Op{
 		Summary: "A table picture",
 		Description: "The picture's JPEG, for its owner or, for a shared one, anyone signed in.",
@@ -366,6 +495,108 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		ReplyType: "image/jpeg",
 		Errors: []int{ 400 , 401 , 404 },
 	} , handlers.getBackground , handlers.Guard.RequireLogin )
+	apidoc.MountBulk( app , "/api/bulk/account/sessions/revoke" , "POST /api/account/sessions/{session_id}/revoke" , apidoc.Op{
+		Summary: "Sign out one of your devices, for many at once",
+		Description: "Runs POST /api/account/sessions/{session_id}/revoke once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Account",
+		Feature: "sessions",
+		BulkOf: "POST /api/account/sessions/{session_id}/revoke",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.revokeMySession , handlers.Guard.RequireLogin )
+	apidoc.MountBulk( app , "/api/bulk/admin/invite-links/delete" , "POST /api/admin/invite-links/{link_id}/delete" , apidoc.Op{
+		Summary: "Delete an invite link, for many at once",
+		Description: "Runs POST /api/admin/invite-links/{link_id}/delete once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		BulkOf: "POST /api/admin/invite-links/{link_id}/delete",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.deleteInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/invite-links/restore" , "POST /api/admin/invite-links/{link_id}/restore" , apidoc.Op{
+		Summary: "Undo deleting an invite link, for many at once",
+		Description: "Runs POST /api/admin/invite-links/{link_id}/restore once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		BulkOf: "POST /api/admin/invite-links/{link_id}/restore",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.restoreInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/invite-links/revoke" , "POST /api/admin/invite-links/{link_id}/revoke" , apidoc.Op{
+		Summary: "Switch off an invite link, for many at once",
+		Description: "Runs POST /api/admin/invite-links/{link_id}/revoke once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		BulkOf: "POST /api/admin/invite-links/{link_id}/revoke",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.revokeInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/invite-links/switch-on" , "POST /api/admin/invite-links/{link_id}/switch-on" , apidoc.Op{
+		Summary: "Switch an invite link back on, for many at once",
+		Description: "Runs POST /api/admin/invite-links/{link_id}/switch-on once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Invite links",
+		Role: apidoc.Admin,
+		Feature: "invite_links",
+		BulkOf: "POST /api/admin/invite-links/{link_id}/switch-on",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.switchOnInviteLink , handlers.featureGuards()[ "invite_links" ] , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/users/cancel-login-link" , "POST /api/admin/users/{user_id}/cancel-login-link" , apidoc.Op{
+		Summary: "Stop an account's login link working, for many at once",
+		Description: "Runs POST /api/admin/users/{user_id}/cancel-login-link once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		BulkOf: "POST /api/admin/users/{user_id}/cancel-login-link",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.cancelLoginLink , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/users/delete" , "POST /api/admin/users/{user_id}/delete" , apidoc.Op{
+		Summary: "Delete an account, for many at once",
+		Description: "Runs POST /api/admin/users/{user_id}/delete once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		BulkOf: "POST /api/admin/users/{user_id}/delete",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.deleteUser , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/users/disabled" , "POST /api/admin/users/{user_id}/disabled" , apidoc.Op{
+		Summary: "Disable or enable a user, for many at once",
+		Description: "Runs POST /api/admin/users/{user_id}/disabled once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		BulkOf: "POST /api/admin/users/{user_id}/disabled",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.setUserDisabled , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/users/reset-two-factor" , "POST /api/admin/users/{user_id}/reset-two-factor" , apidoc.Op{
+		Summary: "Turn off an account's two-factor, for many at once",
+		Description: "Runs POST /api/admin/users/{user_id}/reset-two-factor once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		Feature: "two_factor",
+		BulkOf: "POST /api/admin/users/{user_id}/reset-two-factor",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.resetTwoFactor , handlers.featureGuards()[ "two_factor" ] , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/users/revoke-access" , "POST /api/admin/users/{user_id}/revoke-access" , apidoc.Op{
+		Summary: "Revoke a user's access, for many at once",
+		Description: "Runs POST /api/admin/users/{user_id}/revoke-access once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		BulkOf: "POST /api/admin/users/{user_id}/revoke-access",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.revokeAccess , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/users/role" , "POST /api/admin/users/{user_id}/role" , apidoc.Op{
+		Summary: "Change an account's role, for many at once",
+		Description: "Runs POST /api/admin/users/{user_id}/role once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		BulkOf: "POST /api/admin/users/{user_id}/role",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.setUserRole , handlers.Guard.RequireAdmin )
+	apidoc.MountBulk( app , "/api/bulk/admin/users/sessions/revoke" , "POST /api/admin/users/{user_id}/sessions/{session_id}/revoke" , apidoc.Op{
+		Summary: "Sign out one of an account's devices, for many at once",
+		Description: "Runs POST /api/admin/users/{user_id}/sessions/{session_id}/revoke once per item: items holds each one's id and fields, shared the fields they have in common (an item's own win). Each runs as that route would, in order, and one failing does not stop the rest; the reply says how each went. At most 100 items.",
+		Tag: "Admin",
+		Role: apidoc.Admin,
+		Feature: "sessions",
+		BulkOf: "POST /api/admin/users/{user_id}/sessions/{session_id}/revoke",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.revokeUserSession , handlers.Guard.RequireAdmin )
 	apidoc.MountStream( app , "POST" , "/api/dm/{user_id}" , apidoc.Op{
 		Summary: "Send direct message",
 		Tag: "Direct messages",
@@ -409,9 +640,9 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	apidoc.MountStream( app , "POST" , "/api/games/{game_id}/delete" , apidoc.Op{
 		Summary: "Delete game",
 		Tag: "Games",
-		OwnerOnly: true,
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.DeleteGame , handlers.Guard.RequireLogin , handlers.RequireOwner )
+		Role: apidoc.Admin,
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.DeleteGame , handlers.Guard.RequireAdmin , handlers.Guard.RequireInstanceAdmin )
 	apidoc.MountStream( app , "GET" , "/api/global" , apidoc.Op{
 		Summary: "Get global",
 		Tag: "Global chat",
@@ -447,60 +678,120 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Direct messages",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.InvitePlayer , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "GET" , "/api/join/{code}" , apidoc.Op{
-		Summary: "Get join",
-		Tag: "Join",
+	apidoc.Mount( app , "POST" , "/api/join/claim" , apidoc.Op{
+		Summary: "Sign in as an existing account",
+		Tag: "Invite links",
 		Access: apidoc.Public,
-		Errors: []int{ 400 },
-	} , handlers.GetJoin )
-	apidoc.MountStream( app , "POST" , "/api/join/{code}" , apidoc.Op{
-		Summary: "Join table",
-		Tag: "Join",
-		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.JoinTable , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "POST" , "/api/join/{code}/signup" , apidoc.Op{
-		Summary: "Join signup",
-		Tag: "Join",
+		Feature: "invite_links",
+		Errors: []int{ 400 , 403 , 404 },
+	} , handlers.joinClaim , handlers.featureGuards()[ "invite_links" ] , sameOrigin( joinElsewhere ) )
+	apidoc.Mount( app , "POST" , "/api/join/create" , apidoc.Op{
+		Summary: "Join as a new account",
+		Tag: "Invite links",
 		Access: apidoc.Public,
-		Errors: []int{ 400 },
-	} , handlers.JoinSignup )
-	apidoc.MountStream( app , "GET" , "/api/keys" , apidoc.Op{
-		Summary: "List my API keys",
-		Tag: "API keys",
-		Access: apidoc.SessionOnly,
-		Feature: "api_keys",
-		Errors: []int{ 401 , 403 , 404 },
-	} , handlers.ListMyAPIKeys , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
-	apidoc.MountStream( app , "POST" , "/api/keys" , apidoc.Op{
-		Summary: "Create my API key",
+		Feature: "invite_links",
+		Status: 201,
+		Errors: []int{ 400 , 403 , 404 , 409 },
+	} , handlers.joinCreate , handlers.featureGuards()[ "invite_links" ] , sameOrigin( joinElsewhere ) )
+	apidoc.Mount( app , "POST" , "/api/join/info" , apidoc.Op{
+		Summary: "What an invite link is",
+		Tag: "Invite links",
+		Access: apidoc.Public,
+		Feature: "invite_links",
+		Errors: []int{ 400 , 403 , 404 },
+	} , handlers.joinInfo , handlers.featureGuards()[ "invite_links" ] , sameOrigin( joinElsewhere ) )
+	apidoc.Mount( app , "POST" , "/api/join/match" , apidoc.Op{
+		Summary: "Accounts matching a name",
+		Tag: "Invite links",
+		Access: apidoc.Public,
+		Feature: "invite_links",
+		Errors: []int{ 400 , 403 , 404 },
+	} , handlers.joinMatch , handlers.featureGuards()[ "invite_links" ] , sameOrigin( joinElsewhere ) )
+	apidoc.Mount( app , "GET" , "/api/keys" , apidoc.Op{
+		Summary: "Your API keys",
 		Tag: "API keys",
 		Access: apidoc.SessionOnly,
 		Feature: "api_keys",
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.CreateMyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	} , handlers.listMyAPIKeys , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/keys" , apidoc.Op{
+		Summary: "Create an API key",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
+		Feature: "api_keys",
+		Status: 201,
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.createMyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/keys/self/mint" , apidoc.Op{
+		Summary: "Make a short-lived key for an agent",
+		Description: "Makes an agent key: acts as the same account as the calling key, an hour by default (expires_in_minutes, 1-1440, never past the calling key's expiry), with the calling key's role or a lower one. Use it to call this HTTP API directly, with Authorization: Bearer <credential>, for bulk work, large data or a route that has no MCP tool. It is revoked with the calling key, cannot make agent keys itself, and a key holds at most 5 live ones. Answers the key and its credential (shown only now), the server's base_url, the API reference's address and the address that revokes it.",
+		Tag: "API keys",
+		Access: apidoc.KeyOnly,
+		Feature: "api_keys",
+		Status: 201,
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.mintAgentKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAPIKey )
+	apidoc.Mount( app , "POST" , "/api/keys/self/revoke" , apidoc.Op{
+		Summary: "Revoke the calling key",
+		Description: "Revokes the calling key at once, with the keys, login links and invite links it made. A viewer key may call it.",
+		Tag: "API keys",
+		Access: apidoc.KeyOnly,
+		Feature: "api_keys",
+		MCPHTTP: "Revokes the calling key: over MCP it would end the connection's own key.",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.revokeSelf , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAPIKey )
 	apidoc.Mount( app , "POST" , "/api/keys/self/rotate" , apidoc.Op{
 		Summary: "Rotate the calling key",
 		Description: "Gives the calling key a new secret and answers its new credential, shown only now. The old secret stops working at once. The key's id, name, role, grants, lineage and expiry stay as they are, so the keys and links it made keep working; rotating never extends the expiry. A viewer key may call it.",
 		Tag: "API keys",
 		Access: apidoc.KeyOnly,
 		Feature: "api_keys",
+		MCPHTTP: "Makes an API key's credential, which no MCP tool does.",
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.rotateSelf , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAPIKey )
-	apidoc.MountStream( app , "POST" , "/api/keys/{key_id}/mint-keys" , apidoc.Op{
-		Summary: "Let my API key make keys",
-		Description: "may_mint_keys true lets this admin key of the owner's make keys for other accounts (POST /api/admin/users/{user_id}/keys); false stops it. Owner only, on the owner's own admin keys or a service account's.",
+	apidoc.Mount( app , "POST" , "/api/keys/{key_id}/delete" , apidoc.Op{
+		Summary: "Delete one of your keys",
 		Tag: "API keys",
 		Access: apidoc.SessionOnly,
 		Feature: "api_keys",
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.SetMyAPIKeyMinting , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
-	apidoc.MountStream( app , "POST" , "/api/keys/{key_id}/revoke" , apidoc.Op{
-		Summary: "Revoke my API key",
+	} , handlers.deleteMyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/keys/{key_id}/expiry" , apidoc.Op{
+		Summary: "Change when one of your keys expires",
 		Tag: "API keys",
 		Access: apidoc.SessionOnly,
 		Feature: "api_keys",
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.RevokeMyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	} , handlers.setMyAPIKeyExpiry , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/keys/{key_id}/mint-keys" , apidoc.Op{
+		Summary: "Let one of your keys make keys",
+		Description: "The owner or an instance admin, on one of your own admin-role keys. When on, the key may make keys for other accounts (never the owner's) through POST /api/admin/users/{user_id}/keys, list them, and revoke them. Each key it makes records it, and revoking or deleting this key revokes them all.",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
+		Feature: "api_keys",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.setMyAPIKeyMinting , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/keys/{key_id}/rename" , apidoc.Op{
+		Summary: "Rename one of your keys",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
+		Feature: "api_keys",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.renameMyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/keys/{key_id}/restore" , apidoc.Op{
+		Summary: "Undo deleting one of your keys",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
+		Feature: "api_keys",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 },
+	} , handlers.restoreMyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	apidoc.Mount( app , "POST" , "/api/keys/{key_id}/revoke" , apidoc.Op{
+		Summary: "Revoke one of your keys",
+		Tag: "API keys",
+		Access: apidoc.SessionOnly,
+		Feature: "api_keys",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.revokeMyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
 	apidoc.Mount( app , "POST" , "/api/keys/{key_id}/rotate" , apidoc.Op{
 		Summary: "Rotate one of your keys",
 		Description: "The owner only: gives one of the owner's own keys a new secret and answers its new credential, shown only now. The old secret stops working at once; nothing else about the key changes.",
@@ -509,14 +800,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "api_keys",
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.rotateMyAPIKey , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
-	apidoc.MountStream( app , "POST" , "/api/keys/{key_id}/sign-in" , apidoc.Op{
-		Summary: "Let my API key make sign-in links",
-		Description: "may_sign_in true lets this key of yours ask POST /api/account/login-link for a one-time link that works for at most 15 minutes; false stops it and voids any unused link it made.",
+	apidoc.Mount( app , "POST" , "/api/keys/{key_id}/sign-in" , apidoc.Op{
+		Summary: "Let one of your keys make sign-in links",
+		Description: "Off by default. When on, the key may ask POST /api/account/login-link for a link that signs your account in on a browser, which then can do everything you can, including what keys may not. The link works once, for at most 15 minutes.",
 		Tag: "API keys",
 		Access: apidoc.SessionOnly,
 		Feature: "api_keys",
 		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.SetMyAPIKeySignIn , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
+	} , handlers.setMyAPIKeySignIn , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
 	apidoc.MountStream( app , "GET" , "/api/language" , apidoc.Op{
 		Summary: "The UI's text",
 		Tag: "Account",
@@ -528,17 +819,25 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Lobby",
 		Errors: []int{ 401 },
 	} , handlers.LobbyEvents , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "POST" , "/api/login" , apidoc.Op{
-		Summary: "Redeem login link",
+	apidoc.Mount( app , "POST" , "/api/login" , apidoc.Op{
+		Summary: "Redeem a login link",
 		Tag: "Sign-in",
 		Access: apidoc.Public,
-		Errors: []int{ 400 },
-	} , handlers.RedeemLoginLink )
-	apidoc.MountStream( app , "POST" , "/api/logout" , apidoc.Op{
-		Summary: "Logout",
+		Errors: []int{ 400 , 403 },
+	} , handlers.redeemLoginLink , sameOrigin( loginElsewhere ) )
+	apidoc.Mount( app , "POST" , "/api/login/two-factor" , apidoc.Op{
+		Summary: "Finish a sign-in with a code",
+		Tag: "Sign-in",
+		Access: apidoc.Public,
+		Feature: "two_factor",
+		Errors: []int{ 400 , 403 },
+	} , handlers.finishSignIn , sameOrigin( loginElsewhere ) )
+	apidoc.Mount( app , "POST" , "/api/logout" , apidoc.Op{
+		Summary: "Sign out",
 		Tag: "Account",
+		MCPHTTP: "Ends a browser session; a key has none to end.",
 		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.Logout , handlers.Guard.RequireLogin )
+	} , handlers.logout , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "POST" , "/api/logs/events" , apidoc.Op{
 		Summary: "Record what happened on the page",
 		Tag: "Account",
@@ -546,27 +845,142 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		MCPHTTP: "The browser's own activity reports (track.js), not an action.",
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.recordUIEvents , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "GET" , "/api/me" , apidoc.Op{
-		Summary: "Get me",
+	apidoc.Mount( app , "GET" , "/api/me" , apidoc.Op{
+		Summary: "Who am I",
+		Description: "The account this API key belongs to, the role it acts with (role -- never higher than the key's own scope), and the account's own role.",
 		Tag: "Account",
 		Errors: []int{ 401 },
-	} , handlers.GetMe , handlers.Guard.RequireLogin )
+	} , handlers.getMe , handlers.Guard.RequireLogin )
+	apidoc.Mount( app , "POST" , "/api/owner/control" , apidoc.Op{
+		Summary: "Go back to the Instances screen",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 },
+	} , handlers.returnToControl , handlers.Guard.RequireOwner )
+	apidoc.Mount( app , "GET" , "/api/owner/instances" , apidoc.Op{
+		Summary: "Every instance",
+		Description: "Every instance, for the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
+		Tag: "Instances",
+		Role: apidoc.Admin,
+		MCPHTTP: "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+		Errors: []int{ 401 , 403 , 404 },
+	} , handlers.listInstances , handlers.Guard.RequireAdmin , handlers.Guard.RequireControl , handlers.Guard.RequireOwnerOrControlKey )
+	apidoc.Mount( app , "POST" , "/api/owner/instances" , apidoc.Op{
+		Summary: "Create an instance",
+		Description: "Makes an instance and its first instance admin, and answers that admin's one-use login link. For the owner's session in control, or a service account's admin key in control (ProjectPortal's); a key also gets portal_key, an admin key for a service account of the same name inside the new instance, lasting as long as the calling key.",
+		Tag: "Instances",
+		Role: apidoc.Admin,
+		MCPHTTP: "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+		Status: 201,
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.createInstance , handlers.Guard.RequireAdmin , handlers.Guard.RequireControl , handlers.Guard.RequireOwnerOrControlKey )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/legacy-credentials/end" , apidoc.Op{
+		Summary: "Stop credentials from before instances working",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 },
+	} , handlers.endLegacyCredentials , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "GET" , "/api/owner/instances/{iid}/accounts" , apidoc.Op{
+		Summary: "An instance's accounts",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 404 , 503 },
+	} , handlers.listInstanceAccounts , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/admins" , apidoc.Op{
+		Summary: "Appoint or remove an instance admin",
+		Description: "Makes an account of an instance its instance admin (on: true), or an admin again (on: false). For the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
+		Tag: "Instances",
+		Role: apidoc.Admin,
+		MCPHTTP: "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+		Errors: []int{ 400 , 401 , 403 , 404 , 409 , 503 },
+	} , handlers.setInstanceAdmin , handlers.Guard.RequireAdmin , handlers.Guard.RequireControl , handlers.Guard.RequireOwnerOrControlKey )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/archive" , apidoc.Op{
+		Summary: "Archive an instance",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 410 },
+	} , handlers.archiveInstance , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/auth-overrides" , apidoc.Op{
+		Summary: "Tighten sign-in for one instance",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 410 },
+	} , handlers.setInstanceOverrides , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/enter" , apidoc.Op{
+		Summary: "Go into an instance as its owner",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 503 },
+	} , handlers.enterInstance , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.MountStream( app , "POST" , "/api/owner/instances/{iid}/export" , apidoc.Op{
+		Summary: "Download one instance",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		ReplyType: "application/gzip",
+		Errors: []int{ 400 , 403 , 404 , 410 },
+	} , handlers.exportInstance , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/limits" , apidoc.Op{
+		Summary: "Set an instance's limits",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 410 },
+	} , handlers.setInstanceLimits , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/rename" , apidoc.Op{
+		Summary: "Rename an instance",
+		Description: "Renames an instance. For the owner's session in control, or a service account's admin key in control (ProjectPortal's).",
+		Tag: "Instances",
+		Role: apidoc.Admin,
+		MCPHTTP: "For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance.",
+		Errors: []int{ 400 , 401 , 403 , 404 , 410 },
+	} , handlers.renameInstance , handlers.Guard.RequireAdmin , handlers.Guard.RequireControl , handlers.Guard.RequireOwnerOrControlKey )
+	apidoc.Mount( app , "POST" , "/api/owner/instances/{iid}/restore" , apidoc.Op{
+		Summary: "Bring an archived instance back",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 400 , 403 , 404 , 409 , 410 },
+	} , handlers.restoreInstance , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
+	apidoc.Mount( app , "GET" , "/api/owner/jobs" , apidoc.Op{
+		Summary: "Background jobs",
+		Tag: "Owner",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Feature: "jobs",
+		Errors: []int{ 404 },
+	} , handlers.listJobs , handlers.Guard.RequireOwner )
+	apidoc.Mount( app , "POST" , "/api/owner/jobs/{name}/run" , apidoc.Op{
+		Summary: "Run a job now",
+		Tag: "Owner",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Feature: "jobs",
+		Status: 202,
+		Errors: []int{ 400 , 403 , 404 , 409 },
+	} , handlers.runJob , handlers.Guard.RequireOwner )
 	apidoc.Mount( app , "GET" , "/api/owner/logs/days" , apidoc.Op{
 		Summary: "The days on record",
 		Tag: "Owner",
 		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
+		Role: apidoc.InstanceAdmin,
 		Feature: "logs",
 		Errors: []int{ 400 , 404 },
-	} , handlers.listLogDays , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireOwner )
+	} , handlers.listLogDays , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "GET" , "/api/owner/logs/days/{date}" , apidoc.Op{
 		Summary: "One day's entries",
 		Tag: "Owner",
 		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
+		Role: apidoc.InstanceAdmin,
 		Feature: "logs",
 		Errors: []int{ 400 , 404 },
-	} , handlers.getLogDay , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireOwner )
+	} , handlers.getLogDay , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "POST" , "/api/owner/logs/days/{date}/delete" , apidoc.Op{
 		Summary: "Delete one day",
 		Tag: "Owner",
@@ -579,35 +993,35 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Summary: "One day's entries as a file",
 		Tag: "Owner",
 		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
+		Role: apidoc.InstanceAdmin,
 		Feature: "logs",
 		ReplyType: "application/x-ndjson",
 		Errors: []int{ 400 , 404 },
-	} , handlers.downloadLogDay , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireOwner )
+	} , handlers.downloadLogDay , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "GET" , "/api/owner/logs/ip-names" , apidoc.Op{
 		Summary: "What the owner calls addresses",
 		Tag: "Owner",
 		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
+		Role: apidoc.InstanceAdmin,
 		Feature: "logs",
 		Errors: []int{ 403 , 404 },
-	} , handlers.listIPNames , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireOwner )
+	} , handlers.listIPNames , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "POST" , "/api/owner/logs/ip-names" , apidoc.Op{
 		Summary: "Name an address or a range, or rename one",
 		Tag: "Owner",
 		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
+		Role: apidoc.InstanceAdmin,
 		Feature: "logs",
 		Errors: []int{ 400 , 403 , 404 },
-	} , handlers.setIPName , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireOwner )
+	} , handlers.setIPName , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "POST" , "/api/owner/logs/ip-names/delete" , apidoc.Op{
 		Summary: "Take a name off an address or a range",
 		Tag: "Owner",
 		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
+		Role: apidoc.InstanceAdmin,
 		Feature: "logs",
 		Errors: []int{ 400 , 403 , 404 },
-	} , handlers.deleteIPName , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireOwner )
+	} , handlers.deleteIPName , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "POST" , "/api/owner/logs/prune" , apidoc.Op{
 		Summary: "Apply the retention rules now",
 		Tag: "Owner",
@@ -620,11 +1034,11 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Summary: "New log entries as they happen",
 		Tag: "Owner",
 		Access: apidoc.SessionOnly,
-		Role: apidoc.Owner,
+		Role: apidoc.InstanceAdmin,
 		Feature: "logs",
 		ReplyType: "text/event-stream",
 		Errors: []int{ 400 , 404 },
-	} , handlers.streamLogs , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireOwner )
+	} , handlers.streamLogs , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "GET" , "/api/owner/portal" , apidoc.Op{
 		Summary: "ProjectPortal's accounts",
 		Description: "The service accounts ProjectPortal works through, each with its live keys and when they expire.",
@@ -634,7 +1048,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "api_keys",
 		Errors: []int{ 404 },
 	} , handlers.getPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
-	apidoc.MountStream( app , "POST" , "/api/owner/portal/connect" , apidoc.Op{
+	apidoc.Mount( app , "POST" , "/api/owner/portal/connect" , apidoc.Op{
 		Summary: "Connect ProjectPortal",
 		Description: "Makes the service account named name (ProjectPortal when left out) if there is none, and one admin key for it, lasting days (1-365), that may make keys for other accounts and never makes sign-in links for other admins. owner_sign_in true also lets it sign you, the owner, in. Answers with the key and its credential, shown only now: paste it into ProjectPortal as this app's admin key.",
 		Tag: "Owner",
@@ -642,7 +1056,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Role: apidoc.Owner,
 		Feature: "api_keys",
 		Status: 201,
-		Errors: []int{ 400 , 403 , 404 },
+		Errors: []int{ 400 , 403 , 404 , 409 },
 	} , handlers.connectPortal , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
 	apidoc.Mount( app , "POST" , "/api/owner/portal/disconnect" , apidoc.Op{
 		Summary: "Disconnect ProjectPortal",
@@ -662,12 +1076,19 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Feature: "api_keys",
 		Errors: []int{ 400 , 403 , 404 },
 	} , handlers.setPortalOwnerSignIn , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireOwner )
+	apidoc.Mount( app , "GET" , "/api/owner/storage" , apidoc.Op{
+		Summary: "The disk, and each instance's share",
+		Tag: "Instances",
+		Access: apidoc.SessionOnly,
+		Role: apidoc.Owner,
+		Errors: []int{ 404 },
+	} , handlers.ownerStorage , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.MountStream( app , "GET" , "/api/players/{user_id}/presence" , apidoc.Op{
 		Summary: "Player presence",
 		Tag: "Global chat",
 		Errors: []int{ 400 , 401 },
 	} , handlers.PlayerPresence , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "POST" , "/api/portal/owner-login-link" , apidoc.Op{
+	apidoc.Mount( app , "POST" , "/api/portal/owner-login-link" , apidoc.Op{
 		Summary: "A login link for the owner, for ProjectPortal",
 		Description: "Only a service account's key, and only once the owner switched on \"Sign me in from ProjectPortal\" for that account (403 otherwise). Answers a login link for the owner that works once, for 15 minutes, and user_id, the owner's id here. Two-factor sign-in still asks for a code.",
 		Tag: "Owner",
@@ -682,30 +1103,11 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Account",
 		Errors: []int{ 401 },
 	} , handlers.GetProfileOptions , handlers.Guard.RequireLogin )
-	apidoc.MountStream( app , "POST" , "/api/signup/claim" , apidoc.Op{
-		Summary: "Signup claim",
-		Tag: "Sign-up",
+	apidoc.Mount( app , "GET" , "/api/ready" , apidoc.Op{
+		Summary: "Can the server do real work",
+		Tag: "Monitoring",
 		Access: apidoc.Public,
-		Errors: []int{ 400 },
-	} , handlers.SignupClaim )
-	apidoc.MountStream( app , "POST" , "/api/signup/create" , apidoc.Op{
-		Summary: "Signup create",
-		Tag: "Sign-up",
-		Access: apidoc.Public,
-		Errors: []int{ 400 },
-	} , handlers.SignupCreate )
-	apidoc.MountStream( app , "POST" , "/api/signup/info" , apidoc.Op{
-		Summary: "Signup info",
-		Tag: "Sign-up",
-		Access: apidoc.Public,
-		Errors: []int{ 400 },
-	} , handlers.SignupInfo )
-	apidoc.MountStream( app , "POST" , "/api/signup/match" , apidoc.Op{
-		Summary: "Signup match",
-		Tag: "Sign-up",
-		Access: apidoc.Public,
-		Errors: []int{ 400 },
-	} , handlers.SignupMatch )
+	} , handlers.getReady )
 	apidoc.MountStream( app , "GET" , "/api/signup-links" , apidoc.Op{
 		Summary: "List signup links",
 		Tag: "Sign-up links",
@@ -722,15 +1124,33 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Summary: "Delete signup link",
 		Tag: "Sign-up links",
 		Access: apidoc.SessionOnly,
-		OwnerOnly: true,
+		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
-	} , handlers.DeleteSignupLink , handlers.Guard.RequireLogin , handlers.Guard.RequireSession , handlers.RequireOwner )
+	} , handlers.DeleteSignupLink , handlers.Guard.RequireAdmin , handlers.Guard.RequireSession )
 	apidoc.MountStream( app , "POST" , "/api/signup-links/{link_id}/revoke" , apidoc.Op{
 		Summary: "Revoke signup link",
 		Tag: "Sign-up links",
 		Access: apidoc.SessionOnly,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.RevokeSignupLink , handlers.Guard.RequireLogin , handlers.Guard.RequireSession , handlers.RequireInviter )
+	apidoc.MountStream( app , "GET" , "/api/table-join/{code}" , apidoc.Op{
+		Summary: "Get join",
+		Tag: "Join",
+		Access: apidoc.Public,
+		Errors: []int{ 400 },
+	} , handlers.GetJoin )
+	apidoc.MountStream( app , "POST" , "/api/table-join/{code}" , apidoc.Op{
+		Summary: "Join table",
+		Tag: "Join",
+		Errors: []int{ 400 , 401 , 403 },
+	} , handlers.JoinTable , handlers.Guard.RequireLogin )
+	apidoc.MountStream( app , "POST" , "/api/table-join/{code}/signup" , apidoc.Op{
+		Summary: "Join signup",
+		Tag: "Join",
+		Access: apidoc.Public,
+		Status: 201,
+		Errors: []int{ 400 , 403 },
+	} , handlers.JoinSignup , sameOrigin( joinElsewhere ) )
 	apidoc.MountStream( app , "GET" , "/api/tables" , apidoc.Op{
 		Summary: "List tables",
 		Tag: "Tables",
@@ -938,11 +1358,12 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Undo , handlers.Guard.RequireLogin , handlers.RequireRewind )
-	apidoc.MountStream( app , "GET" , "/api/team" , apidoc.Op{
+	apidoc.Mount( app , "GET" , "/api/team" , apidoc.Op{
 		Summary: "List team",
+		Description: "People with an active account, a page at a time: id and display name.",
 		Tag: "Account",
-		Errors: []int{ 401 },
-	} , handlers.ListTeam , handlers.Guard.RequireLogin )
+		Errors: []int{ 400 , 401 },
+	} , handlers.listTeam , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/watch/{code}" , apidoc.Op{
 		Summary: "Get watch",
 		Tag: "Watch",

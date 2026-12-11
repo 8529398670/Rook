@@ -32,31 +32,29 @@ func keyBornSession( t *testing.T , fixture *authFixture , key string ) ( client
 }
 
 // H1: reissue-login pointed at your own account was a way round MaySignIn
-// and its once-and-15-minutes cap. Rook refuses it outright: a key's own
-// link is POST /api/account/login-link's to make, with or without sign-in
-// links switched on.
+// and its once-and-15-minutes cap.
 func TestAKeyCannotReissueItsOwnLoginLink( t *testing.T ) {
 	fixture := newAuthFixture( t )
-	key , stored , err := models.IssueAPIKey( fixture.store , fixture.owner.ID , "script" , models.RoleAdmin , 0 )
+	// An admin of the instance: its seat gets login links only from control.
+	pia , _ := models.CreateUser( fixture.store , "Pia" , models.RoleAdmin )
+	key , stored , err := models.IssueAPIKey( fixture.store , pia.ID , "script" , models.RoleAdmin , 0 )
 	if err != nil { t.Fatal( err ) }
-	own := "/api/admin/users/" + idText( fixture.owner.ID ) + "/reissue-login"
+	own := "/api/admin/users/" + idText( pia.ID ) + "/reissue-login"
+	forever := fiber.Map{ "max_uses": 0 , "expires_in_minutes": 0 }
 
-	status , reply := fixture.withKey( t , key , http.MethodPost , own , fiber.Map{} )
+	status , reply := fixture.withKey( t , key , http.MethodPost , own , forever )
 	if status != fiber.StatusForbidden { t.Fatalf( "a key without sign-in links reissued its own: %d %v" , status , reply ) }
 
-	// Allowed to sign in, it still gets its link only from /api/account/login-link.
-	owner := fixture.signIn( t , fixture.owner.ID )
+	// Allowed to sign in, it gets what /api/account/login-link gives a key.
+	owner := fixture.signIn( t , pia.ID )
 	if status , reply = send( t , owner , "/api/keys/" + stored.ID + "/sign-in" , fiber.Map{ "may_sign_in": true } ); status != fiber.StatusOK { t.Fatalf( "%d %v" , status , reply ) }
-	if status , reply = fixture.withKey( t , key , http.MethodPost , own , fiber.Map{} ); status != fiber.StatusForbidden {
-		t.Fatalf( "a key with sign-in links reissued its own: %d %v" , status , reply )
-	}
-	status , reply = fixture.withKey( t , key , http.MethodPost , "/api/account/login-link" , fiber.Map{} )
+	status , reply = fixture.withKey( t , key , http.MethodPost , own , forever )
 	if status != fiber.StatusOK || reply[ "max_uses" ] != float64( 1 ) || reply[ "expires_in_seconds" ].( float64 ) > 15 * 60 {
 		t.Fatalf( "a key's own link must be once, 15 minutes at most: %d %v" , status , reply )
 	}
 
 	// A browser session reissuing its own (the Users screen) is unchanged.
-	if status , reply = send( t , owner , own , fiber.Map{} ); status != fiber.StatusOK { t.Fatalf( "session: %d %v" , status , reply ) }
+	if status , reply = send( t , owner , own , forever ); status != fiber.StatusOK || reply[ "unlimited" ] != true { t.Fatalf( "session: %d %v" , status , reply ) }
 }
 
 // H2: a session a key opened made keys, links and credentials that outlived
@@ -76,7 +74,7 @@ func TestAKeyBornSessionLeavesNothingBehind( t *testing.T ) {
 	status , reply := send( t , borrowed , "/api/keys" , fiber.Map{ "name": "left behind" , "role": "admin" , "expires_in_days": 0 } )
 	if status != fiber.StatusCreated || reply[ "minted_by_key" ] != stored.ID { t.Fatalf( "a key made in a key's session: %d %v" , status , reply ) }
 	left := reply[ "credential" ].( string )
-	status , reply = send( t , borrowed , "/api/account/login-link" , fiber.Map{} )
+	status , reply = send( t , borrowed , "/api/account/login-link" , fiber.Map{ "max_uses": 0 , "expires_in_minutes": 0 } )
 	if status != fiber.StatusOK { t.Fatalf( "own link from a key's session: %d %v" , status , reply ) }
 	spare := reply[ "login_path" ].( string )
 
@@ -84,6 +82,8 @@ func TestAKeyBornSessionLeavesNothingBehind( t *testing.T ) {
 	if status , reply = send( t , borrowed , "/api/keys/" + other.ID + "/rotate" , fiber.Map{} ); status != fiber.StatusForbidden || reply[ "code" ] != "session_only" {
 		t.Fatalf( "rotating another key from a key's session: %d %v" , status , reply )
 	}
+	if status , reply = send( t , borrowed , "/api/account/two-factor/start" , fiber.Map{} ); status != fiber.StatusForbidden { t.Fatalf( "two-factor from a key's session: %d %v" , status , reply ) }
+	if status , reply = send( t , borrowed , "/api/account/pin" , fiber.Map{ "pin": "482913" } ); status != fiber.StatusForbidden { t.Fatalf( "pin from a key's session: %d %v" , status , reply ) }
 
 	// The owner's own session still does all of it.
 	if status , reply = send( t , owner , "/api/keys/" + other.ID + "/rotate" , fiber.Map{} ); status != fiber.StatusOK { t.Fatalf( "owner rotating: %d %v" , status , reply ) }

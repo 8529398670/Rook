@@ -2,7 +2,6 @@ package models
 
 import (
 	errors "errors"
-	strings "strings"
 	time "time"
 
 	db "rook/server/db"
@@ -12,8 +11,7 @@ import (
 // ProjectPortal's own account (portal contract v3): a service account the
 // owner connects from the API keys screen (or `manage portal-connect`), so
 // the portal never holds the owner's key. It is an admin, and never the
-// owner. It cannot be signed into (CreateSession, IssueLoginTokenByKey,
-// RedeemLoginToken, SetAPIKeySignIn); it has
+// owner. It cannot be signed into (startSignInTx, IssueLoginLink); it has
 // keys only, each one an admin key that may make keys (MayMintKeys) and
 // never sign-in links. The ladder treats it as an admin, so only the owner
 // acts on it: no other admin can cut the portal off. Revoking its keys
@@ -35,13 +33,26 @@ var (
 // Only the owner may: ErrOwnerRequired for anyone else, actor 0 is a shell.
 // The credential is shown once, by the caller.
 func ConnectPortal( store *db.Store , actor_id uint64 , name string , ttl time.Duration ) ( credential string , key *APIKey , user *User , err error ) {
+	credential , key , user , err = connectPortal( store , actor_id , name , ttl , false )
+	return
+}
+
+// ConnectPortalFromControl is ConnectPortal for a control key creating an
+// instance (spec INST-33): the operator acts, and the service account is
+// marked MadeByControl and starts with SignsInOwner on. A control key is the
+// owner's own delegation, so the portal may sign the owner, as the seat, into
+// the instance it made (owner_sign_in), and may reissue login links for that
+// instance's admins (instance_admin_sign_in, INST-26).
+func ConnectPortalFromControl( store *db.Store , name string , ttl time.Duration ) ( credential string , key *APIKey , user *User , err error ) {
+	credential , key , user , err = connectPortal( store , 0 , name , ttl , true )
+	return
+}
+
+func connectPortal( store *db.Store , actor_id uint64 , name string , ttl time.Duration , from_control bool ) ( credential string , key *APIKey , user *User , err error ) {
 	if ValidDisplayName( name ) == false {
 		err = ErrBadPortalName
 		return
 	}
-	// Rook's owner is its superadmin (superadmin.go), recorded the first
-	// time anyone asks: ask now, so a shell's Connect finds it.
-	if _ , err = SuperAdminID( store ); err != nil { return }
 	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
 		owner_id , tx_err := ownerIDTx( tx )
 		if tx_err != nil { return }
@@ -58,17 +69,15 @@ func ConnectPortal( store *db.Store , actor_id uint64 , name string , ttl time.D
 			}
 			return
 		} )
-		if tx_err != nil || user != nil { return }
-		// Not CreateUser: a service account takes none of the defaults the
-		// owner chose for new players, and is never the superadmin.
-		next_id , tx_err := tx.NextSequence( db.BucketUsers )
 		if tx_err != nil { return }
-		user = &User{
-			ID:          next_id,
-			DisplayName: strings.TrimSpace( name ),
-			Role:        RoleAdmin,
-			Kind:        KindService,
-			CreatedAt:   time.Now().UTC(),
+		if user == nil {
+			if user , tx_err = createUserTx( tx , name , RoleAdmin ); tx_err != nil { return }
+			user.Kind = KindService
+		} else if from_control == false {
+			return
+		}
+		if from_control {
+			user.MadeByControl , user.SignsInOwner = true , true
 		}
 		tx_err = tx.Put( db.BucketUsers , encryption.Uint64ToBytes( user.ID ) , user )
 		return
@@ -169,7 +178,7 @@ func SetPortalSignsInOwner( store *db.Store , actor_id uint64 , user_id uint64 ,
 // owner must have let that account (SignsInOwner): ErrOwnerSignInOff
 // otherwise, and ErrNotService for an account that is not one. Two-factor
 // sign-in, when on, still asks the owner for a code.
-func IssuePortalOwnerLink( store *db.Store , service_id uint64 , minted_by_key string ) ( credential string , ttl time.Duration , owner_id uint64 , err error ) {
+func IssuePortalOwnerLink( store *db.Store , service_id uint64 , minted_by_key string ) ( credential string , info LoginLinkInfo , owner_id uint64 , err error ) {
 	service , err := GetUser( store , service_id )
 	if err != nil { return }
 	if service.IsService() == false {
@@ -185,10 +194,10 @@ func IssuePortalOwnerLink( store *db.Store , service_id uint64 , minted_by_key s
 		err = ErrOwnerSignInOff
 		return
 	}
-	// Once, for KeyLoginLinkTTL, like any link a key makes. The owner allowed
-	// this, so the ladder (nobody acts on the owner) does not apply, as it
-	// does not for a shell.
-	ttl = KeyLoginLinkTTL
-	credential , err = IssueLoginTokenByKey( store , owner_id , ttl , minted_by_key )
+	options := OnceLink( KeyLoginLinkTTL )
+	options.MintedByKey = minted_by_key
+	// Actor 0: the owner allowed this, so the ladder (nobody acts on the
+	// owner) does not apply, as it does not for a shell.
+	credential , info , err = IssueLoginLink( store , owner_id , options )
 	return
 }

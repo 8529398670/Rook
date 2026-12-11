@@ -74,7 +74,7 @@ func ( handlers *Handlers ) dmReply( c fiber.Ctx , action_err error ) ( err erro
 		err = handlers.tableError( c , action_err )
 		return
 	}
-	err = c.JSON( handlers.Hub.GlobalFor( security.UserFrom( c ).ID ) )
+	err = c.JSON( handlers.hub( c ).GlobalFor( security.UserFrom( c ).ID ) )
 	return
 }
 
@@ -86,7 +86,7 @@ func ( handlers *Handlers ) SendDM( c fiber.Ctx , in *sendDMIn ) ( err error ) {
 		err = badRequest( c , "no_such_user" )
 		return
 	}
-	err = handlers.dmReply( c , handlers.Hub.SendDM( security.UserFrom( c ) , other , in.Text ) )
+	err = handlers.dmReply( c , handlers.hub( c ).SendDM( security.UserFrom( c ) , other , in.Text ) )
 	return
 }
 
@@ -100,7 +100,7 @@ func ( handlers *Handlers ) OpenDM( c fiber.Ctx , in *dmUserIn ) ( err error ) {
 		err = badRequest( c , "no_such_user" )
 		return
 	}
-	err = handlers.dmReply( c , handlers.Hub.OpenDM( security.UserFrom( c ) , other ) )
+	err = handlers.dmReply( c , handlers.hub( c ).OpenDM( security.UserFrom( c ) , other ) )
 	return
 }
 
@@ -114,7 +114,7 @@ func ( handlers *Handlers ) CloseDM( c fiber.Ctx , in *dmUserIn ) ( err error ) 
 		err = badRequest( c , "no_such_user" )
 		return
 	}
-	err = handlers.dmReply( c , handlers.Hub.CloseDM( security.UserFrom( c ) , other ) )
+	err = handlers.dmReply( c , handlers.hub( c ).CloseDM( security.UserFrom( c ) , other ) )
 	return
 }
 
@@ -128,7 +128,7 @@ func ( handlers *Handlers ) ReadDM( c fiber.Ctx , in *readDMIn ) ( err error ) {
 		err = badRequest( c , "no_such_user" )
 		return
 	}
-	err = handlers.dmReply( c , handlers.Hub.ReadDM( security.UserFrom( c ) , other , in.Seq ) )
+	err = handlers.dmReply( c , handlers.hub( c ).ReadDM( security.UserFrom( c ) , other , in.Seq ) )
 	return
 }
 
@@ -141,7 +141,7 @@ func ( handlers *Handlers ) EditDM( c fiber.Ctx , in *dmLineIn ) ( err error ) {
 		err = badRequest( c , "no_such_message" )
 		return
 	}
-	err = handlers.dmReply( c , handlers.Hub.EditDM( security.UserFrom( c ) , other , seq , in.Text ) )
+	err = handlers.dmReply( c , handlers.hub( c ).EditDM( security.UserFrom( c ) , other , seq , in.Text ) )
 	return
 }
 
@@ -154,7 +154,7 @@ func ( handlers *Handlers ) DeleteDM( c fiber.Ctx , in *deleteDMIn ) ( err error
 		err = badRequest( c , "no_such_message" )
 		return
 	}
-	err = handlers.dmReply( c , handlers.Hub.DeleteDM( security.UserFrom( c ) , other , seq ) )
+	err = handlers.dmReply( c , handlers.hub( c ).DeleteDM( security.UserFrom( c ) , other , seq ) )
 	return
 }
 
@@ -166,7 +166,7 @@ func ( handlers *Handlers ) DeleteDM( c fiber.Ctx , in *deleteDMIn ) ( err error
 // )
 func ( handlers *Handlers ) InvitePlayer( c fiber.Ctx , in *invitePlayerIn ) ( err error ) {
 	body := in.playInviteRequest
-	id , invite_err := handlers.Hub.Invite( security.UserFrom( c ) , viewerFrom( c ).Admin , body.UserID , body.As , body.TableID , body.Name )
+	id , invite_err := handlers.hub( c ).Invite( security.UserFrom( c ) , viewerFrom( c ).Admin , body.UserID , body.As , body.TableID , body.Name )
 	if invite_err != nil {
 		err = handlers.tableError( c , invite_err )
 		return

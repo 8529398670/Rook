@@ -26,7 +26,7 @@ type globalChatRequest struct {
 // @route("GET /api/global", summary="Get global", tag="Global chat",
 // )
 func ( handlers *Handlers ) GetGlobal( c fiber.Ctx , in *apidoc.None ) ( err error ) {
-	err = c.JSON( handlers.Hub.GlobalFor( security.UserFrom( c ).ID ) )
+	err = c.JSON( handlers.hub( c ).GlobalFor( security.UserFrom( c ).ID ) )
 	return
 }
 
@@ -34,8 +34,8 @@ func ( handlers *Handlers ) GetGlobal( c fiber.Ctx , in *apidoc.None ) ( err err
 // )
 func ( handlers *Handlers ) GlobalEvents( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	user_id := security.UserFrom( c ).ID
-	hub := handlers.Hub
-	lifetime := handlers.Config.EventStreamLifetime
+	hub := handlers.hub( c )
+	lifetime := handlers.cfg().EventStreamLifetime
 	subscriber := hub.SubscribeGlobal( user_id )
 
 	prepareStream( c )
@@ -52,11 +52,11 @@ func ( handlers *Handlers ) GlobalEvents( c fiber.Ctx , in *apidoc.None ) ( err 
 // )
 func ( handlers *Handlers ) GlobalChat( c fiber.Ctx , in *globalChatIn ) ( err error ) {
 	body := in.globalChatRequest
-	if chat_err := handlers.Hub.GlobalChat( security.UserFrom( c ) , body.Text ); chat_err != nil {
+	if chat_err := handlers.hub( c ).GlobalChat( security.UserFrom( c ) , body.Text ); chat_err != nil {
 		err = handlers.tableError( c , chat_err )
 		return
 	}
-	err = c.JSON( handlers.Hub.GlobalFor( security.UserFrom( c ).ID ) )
+	err = c.JSON( handlers.hub( c ).GlobalFor( security.UserFrom( c ).ID ) )
 	return
 }
 
@@ -79,11 +79,11 @@ func ( handlers *Handlers ) EditGlobalChat( c fiber.Ctx , in *editGlobalChatIn )
 		err = badRequest( c , "no_such_message" )
 		return
 	}
-	if chat_err := handlers.Hub.EditGlobalChat( security.UserFrom( c ) , handlers.isOwner( c ) , seq , body.Text ); chat_err != nil {
+	if chat_err := handlers.hub( c ).EditGlobalChat( security.UserFrom( c ) , handlers.isOwner( c ) , seq , body.Text ); chat_err != nil {
 		err = handlers.tableError( c , chat_err )
 		return
 	}
-	err = c.JSON( handlers.Hub.GlobalFor( security.UserFrom( c ).ID ) )
+	err = c.JSON( handlers.hub( c ).GlobalFor( security.UserFrom( c ).ID ) )
 	return
 }
 
@@ -95,11 +95,11 @@ func ( handlers *Handlers ) DeleteGlobalChat( c fiber.Ctx , in *deleteGlobalChat
 		err = badRequest( c , "no_such_message" )
 		return
 	}
-	if chat_err := handlers.Hub.DeleteGlobalChat( security.UserFrom( c ) , handlers.isOwner( c ) , seq ); chat_err != nil {
+	if chat_err := handlers.hub( c ).DeleteGlobalChat( security.UserFrom( c ) , handlers.isOwner( c ) , seq ); chat_err != nil {
 		err = handlers.tableError( c , chat_err )
 		return
 	}
-	err = c.JSON( handlers.Hub.GlobalFor( security.UserFrom( c ).ID ) )
+	err = c.JSON( handlers.hub( c ).GlobalFor( security.UserFrom( c ).ID ) )
 	return
 }
 
@@ -110,7 +110,7 @@ func ( handlers *Handlers ) DeleteGlobalChat( c fiber.Ctx , in *deleteGlobalChat
 // @route("POST /api/activity", summary="Report activity", tag="Global chat",
 // )
 func ( handlers *Handlers ) Activity( c fiber.Ctx , in *apidoc.None ) ( err error ) {
-	handlers.Hub.Touch( security.UserFrom( c ).ID )
+	handlers.hub( c ).Touch( security.UserFrom( c ).ID )
 	err = c.JSON( fiber.Map{ "ok": true } )
 	return
 }
@@ -128,8 +128,8 @@ func ( handlers *Handlers ) PlayerPresence( c fiber.Ctx , in *dmUserIn ) ( err e
 		return
 	}
 	presence := tables.Presence{}
-	if user , user_err := models.GetUser( handlers.Store , other ); user_err == nil && user.Disabled() == false {
-		presence = handlers.Hub.PresenceOf( other )
+	if user , user_err := models.GetUser( handlers.store( c ) , other ); user_err == nil && user.Disabled() == false {
+		presence = handlers.hub( c ).PresenceOf( other )
 	}
 	err = c.JSON( presence )
 	return

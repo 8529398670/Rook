@@ -91,7 +91,7 @@ func ( handlers *Handlers ) TableEvents( c fiber.Ctx , in *tableEventsIn ) ( err
 // @route("GET /api/watch/{code}/events", summary="Watch events", tag="Watch", access=PUBLIC,
 // )
 func ( handlers *Handlers ) WatchEvents( c fiber.Ctx , in *watchEventsIn ) ( err error ) {
-	id , code_err := handlers.Hub.ByCode( c.Params( "code" ) , true )
+	id , code_err := handlers.tableByCode( c , true )
 	if code_err != nil {
 		err = handlers.tableError( c , code_err )
 		return
@@ -105,7 +105,7 @@ func ( handlers *Handlers ) WatchEvents( c fiber.Ctx , in *watchEventsIn ) ( err
 // @route("GET /api/watch/{code}", summary="Get watch", tag="Watch", access=PUBLIC,
 // )
 func ( handlers *Handlers ) GetWatch( c fiber.Ctx , in *getWatchIn ) ( err error ) {
-	id , code_err := handlers.Hub.ByCode( c.Params( "code" ) , true )
+	id , code_err := handlers.tableByCode( c , true )
 	if code_err != nil {
 		err = handlers.tableError( c , code_err )
 		return
@@ -119,12 +119,12 @@ func ( handlers *Handlers ) GetWatch( c fiber.Ctx , in *getWatchIn ) ( err error
 // @route("GET /api/watch/{code}/record", summary="Get watch record", tag="Watch", access=PUBLIC,
 // )
 func ( handlers *Handlers ) GetWatchRecord( c fiber.Ctx , in *getWatchRecordIn ) ( err error ) {
-	id , code_err := handlers.Hub.ByCode( c.Params( "code" ) , true )
+	id , code_err := handlers.tableByCode( c , true )
 	if code_err != nil {
 		err = handlers.tableError( c , code_err )
 		return
 	}
-	record , record_err := handlers.Hub.Record( id )
+	record , record_err := handlers.hub( c ).Record( id )
 	if record_err != nil {
 		err = handlers.tableError( c , record_err )
 		return
@@ -148,8 +148,8 @@ func ( handlers *Handlers ) streamTable( c fiber.Ctx , id string ) ( err error )
 	options := viewOptions( c )
 	user_id := uint64( 0 )
 	if viewer.User != nil { user_id = viewer.User.ID }
-	hub := handlers.Hub
-	lifetime := handlers.Config.EventStreamLifetime
+	hub := handlers.hub( c )
+	lifetime := handlers.cfg().EventStreamLifetime
 
 	subscriber , subscribe_err := hub.SubscribeTable( id , user_id , viewer.Admin )
 	if subscribe_err != nil {
@@ -180,8 +180,8 @@ func ( handlers *Handlers ) streamTable( c fiber.Ctx , id string ) ( err error )
 // )
 func ( handlers *Handlers ) LobbyEvents( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	user := *security.UserFrom( c )
-	hub := handlers.Hub
-	lifetime := handlers.Config.EventStreamLifetime
+	hub := handlers.hub( c )
+	lifetime := handlers.cfg().EventStreamLifetime
 	subscriber := hub.SubscribeLobby( user.ID )
 
 	prepareStream( c )

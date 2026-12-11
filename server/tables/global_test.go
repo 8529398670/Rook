@@ -1,6 +1,7 @@
 package tables
 
 import (
+	config "rook/server/config"
 	errors "errors"
 	strconv "strconv"
 	testing "testing"
@@ -25,7 +26,7 @@ func TestGlobalChatKeepsTheLatestLinesAcrossARestart( t *testing.T ) {
 	}
 
 	hub.Close()
-	reloaded , err := New( store , cfg )
+	reloaded , err := New( store , config.NewHolder( cfg ) )
 	if err != nil { t.Fatal( err ) }
 	t.Cleanup( reloaded.Close )
 	if len( reloaded.global_chat ) != maxGlobalLines || reloaded.global_chat[ 0 ].Text != "line 5" {

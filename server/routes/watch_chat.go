@@ -62,12 +62,12 @@ func ( guard *guestChatGuard ) allow( address string ) ( ok bool ) {
 // @route("POST /api/watch/{code}/chat", summary="Watch chat", tag="Watch", access=PUBLIC,
 // )
 func ( handlers *Handlers ) WatchChat( c fiber.Ctx , in *watchChatIn ) ( err error ) {
-	if security.SameOrigin( c ) == false {
+	if sameOriginJSON( c ) == false {
 		err = forbidden( c , "cross-site request" )
 		return
 	}
 	body := in.watchChatRequest
-	id , code_err := handlers.Hub.ByCode( c.Params( "code" ) , true )
+	id , code_err := handlers.tableByCode( c , true )
 	if code_err != nil {
 		err = handlers.tableError( c , code_err )
 		return
@@ -77,13 +77,13 @@ func ( handlers *Handlers ) WatchChat( c fiber.Ctx , in *watchChatIn ) ( err err
 			err = forbidden( c , "invalid csrf token" )
 			return
 		}
-		err = handlers.tableResult( c , id , handlers.Hub.Chat( id , user , body.Text ) )
+		err = handlers.tableResult( c , id , handlers.hub( c ).Chat( id , user , body.Text ) )
 		return
 	}
 	if guestChats.allow( c.IP() ) == false {
 		err = apidoc.Refuse( c , fiber.StatusTooManyRequests , "chat_too_fast" , "" )
 		return
 	}
-	err = handlers.tableResult( c , id , handlers.Hub.GuestChat( id , body.Name , body.Text ) )
+	err = handlers.tableResult( c , id , handlers.hub( c ).GuestChat( id , body.Name , body.Text ) )
 	return
 }

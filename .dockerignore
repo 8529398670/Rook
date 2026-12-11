@@ -24,7 +24,7 @@ config/.config.yaml.*
 *.md
 docker/
 scripts/
-# misc/biblical-persons.csv is compiled in (embed.go); the rest of misc/ is not.
+# misc/biblical-persons.csv is compiled in (main.go); the rest of misc/ is not.
 misc/all-names.csv
 old_php_version/
 temp/
