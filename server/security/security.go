@@ -563,7 +563,7 @@ func ControlAllowed( method string , path string ) ( ok bool ) {
 
 func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor ) {
 	raw := c.Cookies( guard.cfg().SessionCookieName() )
-	legacy_cookie := false
+	legacy_cookie , two_part := false , false
 	var credential string
 	if raw == "" {
 		// Rook: a cookie from before Rook's cookies were sealed with their
@@ -590,15 +590,22 @@ func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor ) {
 	if scope == "" {
 		scope = guard.legacyScope()
 		guard.NoteLegacy( "session" , credential )
+		// Rook: give the browser the same session as a scoped credential, so
+		// it stays signed in once two-part credentials are turned off
+		// (rook_cookie.go).
+		credential , two_part = scope + "." + credential , true
 	}
 	guard.bind( c , scope , store , give_back )
 
 	// The browser drops the cookie at its own expiry, so extending only the
 	// record would still sign this person out when that arrived.
 	extended := models.TouchSession( store , session , guard.cfg().SessionTTL , guard.cfg().SessionMaxAge )
-	if legacy_cookie {
+	switch {
+	case legacy_cookie:
 		guard.upgradeRookLegacyCookie( c , credential , session )
-	} else if extended {
+	case two_part:
+		guard.scopeRookSessionCookie( c , credential , session )
+	case extended:
 		guard.writeSessionCookie( c , raw , time.Until( session.ExpiresAt ) )
 	}
 	actor = &Actor{ User: user , Session: session , Role: user.Role }

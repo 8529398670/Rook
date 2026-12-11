@@ -14,9 +14,13 @@ import (
 // secret.key directly rather than its cookie subkey. A browser still holding
 // one is signed in from it once, and given the current cookie in its place.
 //
+// A two-part session credential from before instances is rewritten the same
+// way, as "<scope>.<id>.<secret>" for the same session, so its player stays
+// signed in after two-part credentials are turned off.
+//
 // TEMPORARY: such a cookie's session is at most auth.session_ttl_seconds (90
-// days) old, so after 2027-02-15 none is left. Remove this file then, with
-// its two calls in resolveSession.
+// days) old, so after 2027-03-11 none is left. Remove this file then, with
+// its calls in resolveSession.
 
 // rookLegacyCookie is the credential an old-style cookie holds, if there is
 // one.
@@ -48,4 +52,15 @@ func ( guard *Guard ) upgradeRookLegacyCookie( c fiber.Ctx , credential string ,
 		HTTPOnly: true,
 		SameSite: "Strict",
 	} )
+}
+
+// scopeRookSessionCookie writes the cookie again for a two-part session
+// credential, now scoped. The cookie's name does not change, so nothing is
+// removed.
+func ( guard *Guard ) scopeRookSessionCookie( c fiber.Ctx , credential string , session *models.Session ) {
+	lifetime := time.Until( session.ExpiresAt )
+	if lifetime <= 0 { return }
+	sealed , err := encryption.ChaChaEncryptString( encryption.SubKey( guard.cfg().SecretKey , encryption.PurposeCookie ) , credential )
+	if err != nil { return }
+	guard.writeSessionCookie( c , sealed , lifetime )
 }

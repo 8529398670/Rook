@@ -72,4 +72,12 @@ func TestTheInstancesScreenCountsLegacyUse( t *testing.T ) {
 
 	if status , reply := send( t , owner , "/api/owner/instances/legacy-credentials/end" , fiber.Map{} ); status != fiber.StatusOK { t.Fatalf( "%d %v" , status , reply ) }
 	if count , present := used(); present { t.Fatalf( "a count after they were turned off: %v" , count ) }
+
+	// Rook: the browser was given its session as a scoped cookie on first
+	// use, so it stays signed in; the old two-part cookie itself is dead.
+	if browser.cookie == alice_cookie { t.Fatalf( "the old cookie was not rewritten" ) }
+	if status , reply := browser.do( t , http.MethodGet , "/api/me" , nil ); status != fiber.StatusOK { t.Fatalf( "the rewritten cookie stopped working: %d %v" , status , reply ) }
+	stale := owner.fixture.browser()
+	stale.cookie = alice_cookie
+	if status , _ := stale.do( t , http.MethodGet , "/api/me" , nil ); status != fiber.StatusUnauthorized { t.Fatalf( "the two-part cookie still works: %d" , status ) }
 }
