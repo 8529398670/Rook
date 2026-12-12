@@ -125,7 +125,13 @@ const Api = {
     return payload;
   },
   // The one POST with no CSRF token, like login: opening a view link spends it.
-  openView( credential )       { return this.request( "/api/view" , { method: "POST" , body: { credential: credential } } ); },
+  // auto is the page opening it with no button pressed; a link not made for
+  // that answers 409 and spends nothing.
+  openView( credential , auto ) {
+    const body = { credential: credential };
+    if ( auto ) body.auto = true;
+    return this.request( "/api/view" , { method: "POST" , body: body } );
+  },
   // View links: this account shown read-only to whoever holds the link.
   // options is the request body: label, max_uses, expires_in_minutes.
   viewLinks()                  { return this.request( "/api/account/view-links" ); },

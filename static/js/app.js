@@ -60,7 +60,7 @@ const App = {
       return;
     }
     if ( this.viewCredential() !== "" ) {
-      this.showViewConfirm();
+      await this.showViewConfirm();
       return;
     }
     if ( this.me ) this.showViewing( this.me );
@@ -134,9 +134,34 @@ const App = {
   // Opening a view link only shows this, for the same reason as a login
   // link. Someone signed in is told that opening the view signs them out of
   // their own account: the browser then holds only the viewing session.
-  showViewConfirm() {
+  //
+  // A link made with auto_open opens without the button: the page asks the
+  // server first (auto), and a link without it answers 409, spending
+  // nothing, so the question is shown after all. Someone signed in to their
+  // own account here is always asked, so a link never signs them out of it
+  // silently.
+  async showViewConfirm() {
+    if ( !this.me || this.me.viewing ) {
+      try {
+        await Api.openView( this.viewCredential() , true );
+        window.location.replace( "/" );
+        return;
+      } catch ( error ) {
+        if ( error.status === 400 ) {
+          window.history.replaceState( null , "" , "/" );
+          this.show( "screen-view" );
+          Dom.show( Dom.get( "view-confirm-button" ) , false );
+          Dom.show( Dom.get( "view-body" ) , false );
+          Dom.show( Dom.get( "view-invalid" ) , true );
+          return;
+        }
+        // 409: the link wants the button. Anything else (rate limited,
+        // network) spent nothing either, so the button can try again.
+      }
+    }
     this.show( "screen-view" );
-    if ( this.me ) {
+    // Someone already viewing has no account of their own here to lose.
+    if ( this.me && !this.me.viewing ) {
       const warning = I18n.format( "view_confirm.switch_warning" , { name: this.me.display_name } );
       if ( warning !== "" ) {
         const box = Dom.get( "view-switch-warning" );
@@ -167,13 +192,16 @@ const App = {
 
   // Mark the page read-only for a viewer or a view link (style.css hides
   // [data-write], and [data-sign-in] while viewing), and through a view link
-  // say whose account this is, with the way out.
+  // made with show_banner say whose account this is, with the way out.
   showViewing( me ) {
     document.documentElement.toggleAttribute( "data-view-only" , this.readOnly() );
     const viewing = Boolean( me.viewing );
     document.documentElement.toggleAttribute( "data-viewing" , viewing );
-    Dom.show( Dom.get( "viewing-banner" ) , viewing );
-    if ( !viewing ) return;
+    // Only a link made with show_banner says whose account this is and
+    // offers the way out; otherwise nothing says it is a view.
+    const banner = viewing && Boolean( me.viewing.show_banner );
+    Dom.show( Dom.get( "viewing-banner" ) , banner );
+    if ( !banner ) return;
     Dom.text( Dom.get( "viewing-text" ) , I18n.format( "app.viewing_body" , { name: me.display_name } ) );
     const label = me.viewing.label || "";
     Dom.text( Dom.get( "viewing-label" ) , label ? I18n.format( "app.viewing_label" , { label: label } ) : "" );

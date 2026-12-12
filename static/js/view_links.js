@@ -59,6 +59,14 @@ const ViewLinks = {
     return I18n.format( link.max_uses > 0 ? "view_links.uses_of" : "view_links.uses_no_limit" , { used: link.uses , max: link.max_uses } );
   },
 
+  // Short notes for the link's two choices, shown in its row's details.
+  options( link ) {
+    const notes = [];
+    if ( link.show_banner ) notes.push( I18n.get( "view_links.option_banner" ) );
+    if ( link.auto_open ) notes.push( I18n.get( "view_links.option_auto_open" ) );
+    return notes;
+  },
+
   status( link ) {
     if ( link.live ) return I18n.get( "view_links.status_live" );
     if ( link.revoked_at ) return I18n.get( "view_links.status_revoked" );
@@ -79,6 +87,12 @@ const ViewLinks = {
     const expires = Dom.el( "select" , { children: this.EXPIRES.map( ( [ value , key ] ) =>
       Dom.el( "option" , { text: I18n.get( "view_links." + key ) , attrs: { value: value } } ) ) } );
     const field = ( key , input ) => Dom.el( "label" , { class: "field" , children: [ Dom.el( "span" , { text: I18n.get( key ) } ) , input ] } );
+    const check = ( key , input ) => Dom.el( "div" , { class: "field" , children: [
+      Dom.el( "label" , { class: "check-row" , children: [ input , Dom.el( "span" , { text: I18n.get( key + "_label" ) } ) ] } ),
+      Dom.el( "span" , { class: "muted" , text: I18n.get( key + "_help" ) } ),
+    ] } );
+    const showBanner = Dom.el( "input" , { attrs: { type: "checkbox" } } );
+    const autoOpen = Dom.el( "input" , { attrs: { type: "checkbox" } } );
     const slot = Dom.el( "div" );
     const form = Dom.el( "form" , {
       class: "view-link-form",
@@ -86,6 +100,8 @@ const ViewLinks = {
       children: [
         field( "view_links.label_label" , label ),
         field( "view_links.expires_label" , expires ),
+        check( "view_links.show_banner" , showBanner ),
+        check( "view_links.auto_open" , autoOpen ),
         Dom.el( "button" , { text: I18n.get( "view_links.make_button" ) , attrs: { type: "submit" } } ),
       ],
       on: { submit: async ( event ) => {
@@ -93,6 +109,8 @@ const ViewLinks = {
         const body = {};
         if ( label.value.trim() ) body.label = label.value.trim();
         if ( expires.value !== "" ) body.expires_in_minutes = Number( expires.value );
+        if ( showBanner.checked ) body.show_banner = true;
+        if ( autoOpen.checked ) body.auto_open = true;
         try {
           const made = await calls.create( body );
           await redraw();
@@ -134,6 +152,7 @@ const ViewLinks = {
       this.uses( link ),
       I18n.get( "view_links.table_expires" ) + " " + this.expiry( link ),
       I18n.get( "view_links.table_last_used" ) + " " + ( link.last_used_at ? new Date( link.last_used_at ).toLocaleString() : I18n.get( "view_links.never_used" ) ),
+      ...this.options( link ),
     ].join( " · " );
     const revokeButton = !link.live ? null : Dom.el( "button" , {
       class: "secondary small danger-text",
