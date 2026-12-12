@@ -45,6 +45,16 @@
     </div>
   </section>
 
+  <!-- Opened through a view link: whose account this is, read only, and the
+       way out. App.showViewing shows it; the page under it hides every
+       [data-write] control (style.css) and the server refuses every write. -->
+  <div id="viewing-banner" class="viewing-banner" role="status" hidden>
+    <span class="viewing-badge" data-i18n="app.viewing_badge"></span>
+    <span id="viewing-text"></span>
+    <span id="viewing-label" class="muted" hidden></span>
+    <button id="viewing-stop-button" type="button" class="small secondary" data-i18n="app.viewing_stop_button"></button>
+  </div>
+
   <!-- ================================================ one-time login link -->
   <!-- What a login link opens. Nothing is redeemed until the button is
        pressed -- see App.showLoginConfirm in app.js. -->
@@ -57,6 +67,22 @@
         <p id="login-switch-warning" class="notice notice-warn" hidden></p>
         <p id="login-invalid" class="notice notice-warn" data-i18n="signed_out.invalid_link" hidden></p>
         <button id="login-confirm-button" type="button" data-i18n="login_confirm.button"></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================================== view link -->
+  <!-- What a view link opens. Nothing is spent until the button is pressed
+       -- see App.showViewConfirm in app.js. -->
+  <section id="screen-view" class="screen screen-splash" hidden>
+    <div class="splash">
+      <div class="splash-art gate-wordmark" data-art="wordmark"></div>
+      <div class="card gate-card">
+        <h2 data-i18n="view_confirm.heading"></h2>
+        <p id="view-body" data-i18n="view_confirm.body"></p>
+        <p id="view-switch-warning" class="notice notice-warn" hidden></p>
+        <p id="view-invalid" class="notice notice-warn" data-i18n="signed_out.invalid_link" hidden></p>
+        <button id="view-confirm-button" type="button" data-i18n="view_confirm.button"></button>
       </div>
     </div>
   </section>
@@ -142,8 +168,8 @@
       <h3 class="sidebar-heading" data-i18n="nav.settings"></h3>
       <a class="sidebar-link" href="#/settings/account" data-nav="#/settings/account"><span data-i18n="settings.section_account"></span></a>
       <a class="sidebar-link" href="#/settings/play" data-nav="#/settings/play"><span data-i18n="settings.section_play"></span></a>
-      <a class="sidebar-link" href="#/appearance" data-nav="#/appearance"><span data-i18n="nav.appearance"></span></a>
-      <a id="sidebar-invites" class="sidebar-link" href="#/settings/invites" data-nav="#/settings/invites" hidden><span data-i18n="settings.section_invites"></span></a>
+      <a class="sidebar-link" href="#/appearance" data-nav="#/appearance" data-write><span data-i18n="nav.appearance"></span></a>
+      <a id="sidebar-invites" class="sidebar-link" href="#/settings/invites" data-nav="#/settings/invites" hidden data-write><span data-i18n="settings.section_invites"></span></a>
       <div id="sidebar-admin" class="sidebar-group" hidden>
         <h3 class="sidebar-heading" data-i18n="nav.admin_heading"></h3>
         <a class="sidebar-link" href="#/settings/admin" data-nav="#/settings/admin"><span data-i18n="settings.section_admin"></span></a>
@@ -215,7 +241,7 @@
           <div id="lobby-dm-tabs" class="dm-tabs" role="tablist" hidden></div>
           <ol id="lobby-global-list" class="chat-list" aria-live="polite"></ol>
           <p id="lobby-global-off" class="muted" data-i18n="global.off" hidden></p>
-          <form id="lobby-global-form" class="chat-form" autocomplete="off">
+          <form id="lobby-global-form" class="chat-form" autocomplete="off" data-write>
             <input id="lobby-global-input" maxlength="280" data-i18n-attr="placeholder:global.placeholder,aria-label:global.placeholder" />
             <button type="submit" class="small" data-i18n="chat.send"></button>
           </form>
@@ -225,7 +251,7 @@
     </div>
 
     <div class="fab-bar">
-      <button id="new-table-button" type="button" class="fab" data-i18n="lobby.new_table"></button>
+      <button id="new-table-button" type="button" class="fab" data-i18n="lobby.new_table" data-write></button>
     </div>
   </section>
 
@@ -436,7 +462,7 @@
       </div>
       <!-- The hint, for players an admin gave hints to: three presses, its
            label saying what the next one does (hint.js). -->
-      <button id="table-hint" type="button" class="bar-hint" hidden></button>
+      <button id="table-hint" type="button" class="bar-hint" hidden data-write></button>
       <div id="table-scores" class="scoreboard"></div>
       <button id="table-fullscreen" type="button" class="icon-button bar-fullscreen" data-fullscreen data-i18n-attr="aria-label:table.fullscreen,title:table.fullscreen">
           <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -479,8 +505,8 @@
           <div id="dealer-pick-options" class="dealer-pick-options" role="radiogroup" data-i18n-attr="aria-label:waiting.dealer_heading"></div>
         </div>
         <div class="waiting-actions">
-          <button id="deal-button" type="button" data-i18n="waiting.deal" hidden></button>
-          <button id="waiting-leave" type="button" class="secondary" data-i18n="table.leave"></button>
+          <button id="deal-button" type="button" data-i18n="waiting.deal" hidden data-write></button>
+          <button id="waiting-leave" type="button" class="secondary" data-i18n="table.leave" data-write></button>
         </div>
         </div>
       </div>
@@ -496,7 +522,7 @@
         <span data-guest-as-text></span>
         <button type="button" class="link-button" data-guest-change data-i18n="chat.change_name"></button>
       </p>
-      <form id="chat-dock-form" class="chat-form chat-dock-form" autocomplete="off">
+      <form id="chat-dock-form" class="chat-form chat-dock-form" autocomplete="off" data-write>
         <input data-guest-name class="guest-name" maxlength="24" hidden data-i18n-attr="placeholder:chat.guest_name_placeholder,aria-label:chat.guest_name_placeholder" />
         <input id="chat-dock-input" maxlength="280" data-i18n-attr="placeholder:chat.placeholder,aria-label:chat.placeholder" />
         <button type="submit" class="small" data-i18n="chat.send"></button>
@@ -507,7 +533,7 @@
       <h3 class="chat-dock-title" data-i18n="global.heading"></h3>
       <div id="dock-dm-tabs" class="dm-tabs" role="tablist" hidden></div>
       <ol id="global-dock-list" class="chat-list chat-dock-list" aria-live="polite"></ol>
-      <form id="global-dock-form" class="chat-form chat-dock-form" autocomplete="off">
+      <form id="global-dock-form" class="chat-form chat-dock-form" autocomplete="off" data-write>
         <input id="global-dock-input" maxlength="280" data-i18n-attr="placeholder:global.placeholder,aria-label:global.placeholder" />
         <button type="submit" class="small" data-i18n="chat.send"></button>
       </form>
@@ -531,7 +557,7 @@
         <div class="card">
           <h2 data-i18n="account.heading"></h2>
           <p id="who-am-i" class="muted"></p>
-          <form id="rename-form" autocomplete="off">
+          <form id="rename-form" autocomplete="off" data-write>
             <div class="field">
               <label for="display-name" data-i18n="account.display_name_label"></label>
               <input id="display-name" name="display_name" maxlength="80" required
@@ -541,12 +567,12 @@
           </form>
           <p id="rename-saved" class="notice notice-ok" data-i18n="account.saved_notice" hidden></p>
           <button id="logout-button" type="button" class="secondary" data-i18n="account.logout_button"></button>
-          <div id="delete-me-row" class="delete-me-row" hidden>
+          <div id="delete-me-row" class="delete-me-row" hidden data-write>
             <button id="delete-me-button" type="button" class="ghost danger-text" data-i18n="account.delete_button"></button>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" data-write>
           <h2 data-i18n="profile.heading"></h2>
           <div class="avatar-preview-row">
             <span id="avatar-preview" class="avatar avatar-large" aria-hidden="true"></span>
@@ -559,7 +585,7 @@
         </div>
 
         <!-- Signing in somewhere else: a one-time link to yourself. -->
-        <div class="card">
+        <div class="card" data-sign-in>
           <h2 data-i18n="device_link.heading"></h2>
           <p class="muted" data-i18n="device_link.description"></p>
           <button id="device-link-button" type="button" data-i18n="device_link.button"></button>
@@ -574,7 +600,7 @@
 
         <!-- Where you're signed in (js/sessions.js): every device with a live
              session on this account, and a way to sign one out from here. -->
-        <div class="card" id="sessions-card">
+        <div class="card" id="sessions-card" data-sign-in>
           <h2 data-i18n="sessions.heading"></h2>
           <p class="muted" data-i18n="sessions.description"></p>
           <ul id="sessions-list" class="session-list"></ul>
@@ -582,7 +608,7 @@
           <button id="sessions-revoke-others" type="button" class="secondary" data-i18n="sessions.revoke_others_button" hidden></button>
         </div>
 
-        <div class="card" id="pin-card" hidden>
+        <div class="card" id="pin-card" hidden data-sign-in>
           <h2 data-i18n="pin.heading"></h2>
           <p class="muted" data-i18n="pin.description"></p>
           <p id="pin-state" class="pin-state"></p>
@@ -597,7 +623,7 @@
         </div>
 
         <!-- API keys: the non-browser way in, kept from the template. -->
-        <div class="card" id="api-keys-panel" hidden>
+        <div class="card" id="api-keys-panel" hidden data-sign-in>
           <h2 data-i18n="api_keys.heading"></h2>
           <p class="muted" data-i18n="api_keys.description"></p>
           <p id="key-spec-line" class="muted" hidden>
@@ -653,27 +679,35 @@
             </table>
           </div>
         </div>
+
+        <!-- View links (js/view_links.js): this account shown read-only to
+             whoever holds the link, with no sign-in. -->
+        <div class="card" id="view-links-card" hidden data-sign-in>
+          <h2 data-i18n="view_links.heading"></h2>
+          <p class="muted" data-i18n="view_links.description"></p>
+          <div id="view-links-body"></div>
+        </div>
       </section>
 
       <section id="settings-section-play" class="settings-section" data-settings-section="play" data-settings-title="settings.section_play" hidden>
         <div class="card">
           <h2 data-i18n="bot_default.heading"></h2>
           <p class="muted" data-i18n="bot_default.description"></p>
-          <div id="bot-default-levels" class="segmented level-choices" role="radiogroup" data-i18n-attr="aria-label:bot_default.heading"></div>
+          <div id="bot-default-levels" data-write class="segmented level-choices" role="radiogroup" data-i18n-attr="aria-label:bot_default.heading"></div>
           <p id="bot-default-help" class="muted bot-default-help"></p>
         </div>
 
         <div class="card">
           <h2 data-i18n="auto_play_settings.heading"></h2>
           <p class="muted" data-i18n="auto_play_settings.description"></p>
-          <div id="auto-play-levels" class="segmented level-choices" role="radiogroup" data-i18n-attr="aria-label:auto_play_settings.heading"></div>
+          <div id="auto-play-levels" data-write class="segmented level-choices" role="radiogroup" data-i18n-attr="aria-label:auto_play_settings.heading"></div>
           <p id="auto-play-help" class="muted bot-default-help"></p>
         </div>
 
         <div class="card">
           <h2 data-i18n="hint_settings.heading"></h2>
           <p class="muted" data-i18n="hint_settings.description"></p>
-          <div id="hint-levels" class="segmented level-choices" role="radiogroup" data-i18n-attr="aria-label:hint_settings.heading"></div>
+          <div id="hint-levels" data-write class="segmented level-choices" role="radiogroup" data-i18n-attr="aria-label:hint_settings.heading"></div>
           <p id="hint-level-help" class="muted bot-default-help"></p>
         </div>
 
@@ -684,7 +718,7 @@
               <span class="switch-title" data-i18n="partner_bidding.title"></span>
               <span class="switch-help" data-i18n="partner_bidding.description"></span>
             </span>
-            <input id="setting-partner-bot-stops" type="checkbox" role="switch" />
+            <input id="setting-partner-bot-stops" type="checkbox" role="switch" data-write />
           </label>
         </div>
 
@@ -1192,50 +1226,50 @@
         <button type="button" data-menu="chat"><span data-i18n="menu.chat"></span><span id="menu-chat-unread" class="badge-dot" hidden></span></button>
         <button type="button" data-menu="last-trick" data-i18n="menu.last_trick"></button>
         <button type="button" data-menu="scores" data-i18n="menu.scores"></button>
-        <button type="button" data-menu="end" class="danger" data-i18n="manage.end"></button>
-        <button type="button" data-menu="delete" class="danger" data-i18n="manage.delete"></button>
-        <button type="button" data-menu="restart" data-i18n="manage.restart"></button>
-        <button type="button" data-menu="leave" class="danger" data-i18n="table.leave"></button>
+        <button type="button" data-write data-menu="end" class="danger" data-i18n="manage.end"></button>
+        <button type="button" data-write data-menu="delete" class="danger" data-i18n="manage.delete"></button>
+        <button type="button" data-write data-menu="restart" data-i18n="manage.restart"></button>
+        <button type="button" data-write data-menu="leave" class="danger" data-i18n="table.leave"></button>
         <button type="button" data-menu="rules" data-i18n="menu.rules"></button>
         <button type="button" data-menu="share" data-i18n="menu.share"></button>
         <button type="button" class="menu-fullscreen" data-fullscreen><span data-fullscreen-label data-i18n="menu.fullscreen"></span></button>
         <button type="button" data-menu="history" data-i18n="admin_game.history"></button>
-        <label class="switch-row menu-switch" id="menu-auto-play-row">
+        <label class="switch-row menu-switch" id="menu-auto-play-row" data-write>
           <span>
             <span class="switch-title" data-i18n="auto_play.heading"></span>
             <span class="switch-help" id="menu-auto-play-help"></span>
           </span>
           <input id="menu-auto-play" type="checkbox" role="switch" />
         </label>
-        <label class="switch-row menu-switch" id="menu-observers-row">
+        <label class="switch-row menu-switch" id="menu-observers-row" data-write>
           <span>
             <span class="switch-title" data-i18n="admin_game.observers_all"></span>
             <span class="switch-help" data-i18n="admin_game.observers_all_help"></span>
           </span>
           <input id="menu-observers" type="checkbox" role="switch" />
         </label>
-        <label class="switch-row menu-switch pause-row" id="menu-trick-pause-row">
+        <label class="switch-row menu-switch pause-row" id="menu-trick-pause-row" data-write>
           <span>
             <span class="switch-title" data-i18n="trick_pause.heading"></span>
             <span class="switch-help" data-i18n="trick_pause.table_help"></span>
           </span>
           <select id="menu-trick-pause" class="pause-select"></select>
         </label>
-        <label class="switch-row menu-switch" id="menu-allow-reshuffle-row">
+        <label class="switch-row menu-switch" id="menu-allow-reshuffle-row" data-write>
           <span>
             <span class="switch-title" data-i18n="table_powers.reshuffle"></span>
             <span class="switch-help" data-i18n="table_powers.reshuffle_help"></span>
           </span>
           <input id="menu-allow-reshuffle" type="checkbox" role="switch" />
         </label>
-        <label class="switch-row menu-switch" id="menu-allow-hints-row">
+        <label class="switch-row menu-switch" id="menu-allow-hints-row" data-write>
           <span>
             <span class="switch-title" data-i18n="table_powers.hints"></span>
             <span class="switch-help" data-i18n="table_powers.hints_help"></span>
           </span>
           <input id="menu-allow-hints" type="checkbox" role="switch" />
         </label>
-        <label class="switch-row menu-switch" id="menu-allow-undo-row">
+        <label class="switch-row menu-switch" id="menu-allow-undo-row" data-write>
           <span>
             <span class="switch-title" data-i18n="table_powers.undo"></span>
             <span class="switch-help" data-i18n="table_powers.undo_help"></span>
@@ -1317,6 +1351,22 @@
       <button type="button" class="secondary" data-sheet-close data-i18n="common.close"></button>
     </div>
 
+    <!-- An admin's View links and Mirrors for one player (view_links.js,
+         mirrors.js), opened from the Players table. -->
+    <div id="sheet-view-links" class="sheet sheet-tall" hidden>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <h2 id="user-view-links-heading"></h2>
+      <div id="user-view-links-body"></div>
+      <button type="button" class="secondary" data-sheet-close data-i18n="common.close"></button>
+    </div>
+
+    <div id="sheet-mirrors" class="sheet sheet-tall" hidden>
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <h2 id="mirrors-heading"></h2>
+      <div id="mirrors-body"></div>
+      <button type="button" class="secondary" data-sheet-close data-i18n="common.close"></button>
+    </div>
+
     <div id="sheet-confirm-delete-user" class="sheet" hidden>
       <div class="sheet-grip" aria-hidden="true"></div>
       <h2 data-i18n="admin.delete_heading"></h2>
@@ -1386,12 +1436,12 @@
         <span data-guest-as-text></span>
         <button type="button" class="link-button" data-guest-change data-i18n="chat.change_name"></button>
       </p>
-      <form id="chat-form" class="chat-form" autocomplete="off">
+      <form id="chat-form" class="chat-form" autocomplete="off" data-write>
         <input data-guest-name class="guest-name" maxlength="24" hidden data-i18n-attr="placeholder:chat.guest_name_placeholder,aria-label:chat.guest_name_placeholder" />
         <input id="chat-input" maxlength="280" data-i18n-attr="placeholder:chat.placeholder,aria-label:chat.placeholder" />
         <button type="submit" data-i18n="chat.send"></button>
       </form>
-      <form id="global-form" class="chat-form" autocomplete="off" hidden>
+      <form id="global-form" class="chat-form" autocomplete="off" hidden data-write>
         <input id="global-input" maxlength="280" data-i18n-attr="placeholder:global.placeholder,aria-label:global.placeholder" />
         <button type="submit" data-i18n="chat.send"></button>
       </form>
@@ -1409,10 +1459,10 @@
         </div>
       </div>
       <div class="player-sheet-actions">
-        <button id="player-sheet-message" type="button" data-i18n="player.message"></button>
-        <button id="player-sheet-partner" type="button" class="secondary" data-i18n="player.invite_partner"></button>
-        <button id="player-sheet-opponent" type="button" class="secondary" data-i18n="player.invite_opponent"></button>
-        <button id="player-sheet-manage" type="button" class="secondary" data-i18n="player.manage" hidden></button>
+        <button id="player-sheet-message" type="button" data-write data-i18n="player.message"></button>
+        <button id="player-sheet-partner" type="button" data-write class="secondary" data-i18n="player.invite_partner"></button>
+        <button id="player-sheet-opponent" type="button" data-write class="secondary" data-i18n="player.invite_opponent"></button>
+        <button id="player-sheet-manage" type="button" data-write class="secondary" data-i18n="player.manage" hidden></button>
       </div>
       <p id="player-sheet-where" class="muted"></p>
     </div>
@@ -1495,7 +1545,7 @@
       <p id="summary-waiting" class="muted summary-waiting"></p>
       <div class="sheet-actions">
         <button id="summary-lobby" type="button" class="secondary" data-i18n="summary.back_to_lobby" hidden></button>
-        <button id="summary-continue" type="button" data-i18n="summary.next_hand"></button>
+        <button id="summary-continue" type="button" data-write data-i18n="summary.next_hand"></button>
       </div>
     </div>
 
@@ -1580,6 +1630,8 @@
   <script src="/js/profile.js"></script>
   <script src="/js/portal.js"></script>
   <script src="/js/sessions.js"></script>
+  <script src="/js/view_links.js"></script>
+  <script src="/js/mirrors.js"></script>
   <script src="/js/links.js"></script>
   <script src="/js/join.js"></script>
   <script src="/js/signup.js"></script>

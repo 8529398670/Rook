@@ -152,7 +152,7 @@ const Lobby = {
         compass.appendChild( Dom.el( "button" , {
           class: className + " is-open",
           text: "+",
-          attrs: { type: "button" , "aria-label": I18n.format( "lobby.join_seat" , { name: table.name } ) , title: I18n.get( "seats.sit" ) },
+          attrs: { type: "button" , "aria-label": I18n.format( "lobby.join_seat" , { name: table.name } ) , title: I18n.get( "seats.sit" ) , "data-write": "" },
           on: { click: function () { Lobby.sit( table , index ); } },
         } ) );
         return;
@@ -200,7 +200,7 @@ const Lobby = {
 
     const actions = Dom.el( "div" , { class: "table-card-actions" } );
     const action = function ( key , kind , run ) {
-      actions.appendChild( Dom.el( "button" , { class: "small " + kind , text: I18n.get( key ) , attrs: { type: "button" } , on: { click: run } } ) );
+      actions.appendChild( Dom.el( "button" , { class: "small " + kind , text: I18n.get( key ) , attrs: { type: "button" , "data-write": "" } , on: { click: run } } ) );
     };
     if ( table.you >= 0 && table.seats[ table.you ].pending ) {
       action( "lobby.decline" , "ghost" , function () { Lobby.decline( table ); } );

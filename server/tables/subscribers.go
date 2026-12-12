@@ -21,6 +21,9 @@ type Subscriber struct {
 	// Admin marks an admin's stream. An admin who is not seated watches
 	// invisibly: they are left out of the watcher count everyone sees.
 	Admin  bool
+	// Quiet marks a global stream that does not count towards presence
+	// (Hub.WatchGlobal).
+	Quiet  bool
 	Notify chan struct{}
 }
 

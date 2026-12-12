@@ -151,7 +151,12 @@ func ( handlers *Handlers ) streamTable( c fiber.Ctx , id string ) ( err error )
 	hub := handlers.hub( c )
 	lifetime := handlers.cfg().EventStreamLifetime
 
-	subscriber , subscribe_err := hub.SubscribeTable( id , user_id , viewer.Admin )
+	// A view link only looks: its stream is an invisible watcher's, so the
+	// account it shows neither comes online at the table nor "arrives" at a
+	// seat it was invited to.
+	subscribe_id , invisible := user_id , viewer.Admin
+	if actor := security.ActorFrom( c ); actor != nil && actor.Viewing() { subscribe_id , invisible = 0 , true }
+	subscriber , subscribe_err := hub.SubscribeTable( id , subscribe_id , invisible )
 	if subscribe_err != nil {
 		err = handlers.tableError( c , subscribe_err )
 		return

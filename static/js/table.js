@@ -509,7 +509,8 @@ const Table = {
 
   isMyTurn( view ) {
     const game = view && view.game;
-    return Boolean( game && view.status === "playing" && view.you >= 0 && game.turn === view.you &&
+    // Only looking (a viewer, or a view link): it is never this page's turn.
+    return Boolean( game && !view.read_only && view.status === "playing" && view.you >= 0 && game.turn === view.you &&
       [ "bidding" , "kitty" , "playing" ].indexOf( game.phase ) >= 0 );
   },
 

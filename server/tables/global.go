@@ -55,12 +55,27 @@ func ( hub *Hub ) SubscribeGlobal( user_id uint64 ) ( subscriber *Subscriber ) {
 	return
 }
 
+// WatchGlobal opens a global stream that does not bring user_id online: a
+// view link looking at the account. Nobody is rung.
+func ( hub *Hub ) WatchGlobal( user_id uint64 ) ( subscriber *Subscriber ) {
+	subscriber = newSubscriber( user_id , false )
+	subscriber.Quiet = true
+	hub.global_mu.Lock()
+	hub.global[ subscriber ] = struct{}{}
+	hub.global_mu.Unlock()
+	return
+}
+
 // UnsubscribeGlobal closes a global stream. As with a table, a person whose
 // last stream closed stays online for onlineGrace -- every stream ends on
 // purpose every few seconds and reconnects -- and only then is everyone rung.
 func ( hub *Hub ) UnsubscribeGlobal( subscriber *Subscriber ) {
 	hub.global_mu.Lock()
 	delete( hub.global , subscriber )
+	if subscriber.Quiet {
+		hub.global_mu.Unlock()
+		return
+	}
 	user_id := subscriber.UserID
 	hub.presence[ user_id ]--
 	if hub.presence[ user_id ] <= 0 {

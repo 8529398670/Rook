@@ -36,7 +36,13 @@ func ( handlers *Handlers ) GlobalEvents( c fiber.Ctx , in *apidoc.None ) ( err 
 	user_id := security.UserFrom( c ).ID
 	hub := handlers.hub( c )
 	lifetime := handlers.cfg().EventStreamLifetime
-	subscriber := hub.SubscribeGlobal( user_id )
+	// A view link's stream does not bring the account it shows online.
+	var subscriber *tables.Subscriber
+	if actor := security.ActorFrom( c ); actor != nil && actor.Viewing() {
+		subscriber = hub.WatchGlobal( user_id )
+	} else {
+		subscriber = hub.SubscribeGlobal( user_id )
+	}
 
 	prepareStream( c )
 	err = c.SendStreamWriter( func( writer *bufio.Writer ) {

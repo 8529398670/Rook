@@ -92,7 +92,7 @@ type chatRequest struct {
 // user-scoped key does not see like an admin). Anonymous on watch links.
 func viewerFrom( c fiber.Ctx ) ( viewer tables.Viewer ) {
 	if actor := security.ActorFrom( c ); actor != nil {
-		viewer = tables.Viewer{ User: actor.User , Admin: actor.IsAdmin() }
+		viewer = tables.Viewer{ User: actor.User , Admin: actor.IsAdmin() , ReadOnly: actor.Role == models.RoleViewer }
 	}
 	return
 }

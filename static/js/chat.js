@@ -376,7 +376,7 @@ const Chat = {
   // global chat alike. actions: save( seq , text ) and remove( seq ), which
   // reject on failure, and redraw() to draw the list afresh afterwards.
   ownActions( item , line , actions ) {
-    const bar = Dom.el( "span" , { class: "chat-actions" } );
+    const bar = Dom.el( "span" , { class: "chat-actions" , attrs: { "data-write": "" } } );
     const button = function ( key , text , run ) {
       return Dom.el( "button" , {
         class: "chat-action",

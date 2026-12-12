@@ -1910,3 +1910,77 @@ button.theme-item-pick[aria-pressed="true"] { border-color: var(--accent); }
 }
 @keyframes invite-in { from { opacity: 0; transform: translateY(-12px); } }
 .invite-notice { animation-name: invite-in; }
+
+/* Opened through a view link: app.js marks <html> data-viewing. The cards
+   about how this account signs in carry data-sign-in and go, since the server
+   refuses every one of them with 403 while the browser is only viewing. */
+[data-viewing] [data-sign-in] {
+  display: none !important;
+}
+
+/* A viewer account or a view link reads and changes nothing: app.js marks
+   <html> data-view-only, and every control that writes carries data-write. */
+[data-view-only] [data-write] {
+  display: none !important;
+}
+
+/* The bar across the top while viewing through a view link. */
+.viewing-banner {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: 0.9rem;
+}
+
+.viewing-banner[hidden] {
+  display: none;
+}
+
+.viewing-badge {
+  font-weight: 700;
+}
+
+.viewing-banner button {
+  margin-left: auto;
+}
+
+/* View links and mirrors lists (view_links.js, mirrors.js). */
+.view-link-form,
+.mirror-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.view-link-form button,
+.mirror-form button {
+  align-self: flex-start;
+}
+
+.mirror-form .check-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mirror-form .check-row input {
+  width: auto;
+  margin: 0;
+}
+
+.view-link-list li,
+.mirror-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}

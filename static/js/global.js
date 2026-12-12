@@ -258,6 +258,9 @@ const Global = {
     if ( !dm || dm.unread === 0 || !dm.lines.length ) return;
     const last = dm.lines[ dm.lines.length - 1 ].seq;
     if ( ( this.readSent[ dm.user_id ] || 0 ) >= last ) return;
+    // Only looking (a viewer, or a view link): what the account has read
+    // stays as it is.
+    if ( App.readOnly() ) return;
     this.readSent[ dm.user_id ] = last;
     Api.readDM( dm.user_id , last ).then( function ( view ) { Global.update( view ); } , function () {
       delete Global.readSent[ dm.user_id ];
@@ -314,7 +317,7 @@ const Global = {
       const close = Dom.el( "button" , {
         class: "dm-tab-close",
         text: "×",
-        attrs: { type: "button" , "aria-label": I18n.format( "dm.close" , { name: dm.display_name } ) , title: I18n.format( "dm.close" , { name: dm.display_name } ) },
+        attrs: { type: "button" , "aria-label": I18n.format( "dm.close" , { name: dm.display_name } ) , title: I18n.format( "dm.close" , { name: dm.display_name } ) , "data-write": "" },
         on: { click: function () { Global.close( dm.user_id ); } },
       } );
       container.appendChild( Dom.el( "span" , { class: "dm-tab" + ( selected( dm.user_id ) ? " is-selected" : "" ) , children: [ name , close ] } ) );
@@ -441,7 +444,7 @@ const Global = {
       const card = Dom.el( "div" , { class: "invite-notice" , attrs: { role: "alert" } , children: [
         avatar,
         Dom.el( "p" , { class: "invite-notice-text" , text: text } ),
-        Dom.el( "div" , { class: "invite-notice-actions" , children: [
+        Dom.el( "div" , { class: "invite-notice-actions" , attrs: { "data-write": "" } , children: [
           Dom.el( "button" , { class: "small secondary" , text: I18n.get( "play_invite.decline" ) , attrs: { type: "button" } , on: { click: function () { Global.decline( invite , card ); } } } ),
           Dom.el( "button" , { class: "small" , text: I18n.get( "play_invite.join" ) , attrs: { type: "button" } , on: { click: function () {
             card.remove();

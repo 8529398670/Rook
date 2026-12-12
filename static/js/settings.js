@@ -36,8 +36,9 @@ const Settings = {
         Toast.error( error );
       }
     } );
-    // A session's own list: an API key has no device to show.
-    Dom.show( Dom.get( "sessions-card" ) , me.auth !== "api_key" );
+    // A session's own list: an API key has no device to show, and a view
+    // link may not see how the account signs in.
+    Dom.show( Dom.get( "sessions-card" ) , me.auth !== "api_key" && !me.viewing );
     Sessions.init();
   },
 
@@ -47,7 +48,7 @@ const Settings = {
       Dom.get( "display-name" ).value = this.me.display_name;
       await Profile.enter();
       // Fresh each visit: a device signed in elsewhere since should show.
-      if ( this.me.auth !== "api_key" ) await Sessions.refresh();
+      if ( this.me.auth !== "api_key" && !this.me.viewing ) await Sessions.refresh();
     }
     if ( !this.ready ) {
       this.ready = true;
@@ -60,6 +61,8 @@ const Settings = {
   // the games: the owner or an instance admin (game_admin).
   parts() {
     const parts = [ "account" , "play" ];
+    // Only looking: no invites, no admin.
+    if ( App.readOnly() ) return parts;
     if ( this.me.can_invite ) parts.push( "invites" );
     if ( this.me.game_admin ) parts.push( "admin" );
     return parts;
@@ -89,6 +92,10 @@ const Settings = {
   async loadPanels() {
     // Each panel owns its own file and its own init(); this is the one line
     // that knows the API keys screen exists.
+    // A view link sees none of how the account signs in: no keys, no
+    // ProjectPortal, no sign-up links, no view links of its own.
+    if ( this.me.viewing ) return;
+    await ViewLinks.init( this.me );
     await Keys.init( this.me );
     await Portal.init( this.me );
     if ( this.me.can_invite ) Links.initSignupLinks( this.me );
@@ -387,6 +394,10 @@ const Settings = {
               Settings.showLoginLink( issued.login_path );
             } ),
             !managed && user.id !== Settings.me.id ? null : action( "admin.edit_button" , async function () { await Settings.openEditUser( user ); } ),
+            // View links and mirrors: a player's own account only. The
+            // owner's seat and service accounts have none.
+            !managed || user.kind === "service" || user.kind === "owner" ? null : action( "admin.view_links_button" , async function () { await ViewLinks.showFor( user ); } ),
+            !managed || user.kind === "service" || user.kind === "owner" || user.owner ? null : action( "admin.mirrors_button" , async function () { await Mirrors.showFor( user , users ); } ),
             // For "someone else may have this account's credentials": ends
             // every session, unused login link and API key, and leaves the
             // account enabled. Not on your own row -- the server refuses

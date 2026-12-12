@@ -550,7 +550,8 @@ const Theme = {
     if ( previous === id ) return;
     this.current = this.find( id ).id;
     this.show();
-    if ( !this.signedIn ) return;
+    // Only looking: the pick is this page's, not the account's.
+    if ( !this.signedIn || App.readOnly() ) return;
     try {
       await Api.setTheme( this.current );
     } catch ( error ) {

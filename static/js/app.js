@@ -16,6 +16,9 @@
 //   #/watch/<code>     a table's watch link
 //   #/signup/<cred>    a multi-use sign-up link
 //
+// A view link, /view/<credential>, is a path like a login link: it shows
+// one account read-only (see showViewConfirm and showViewing).
+//
 // The last three, and the rules and strategy, also work signed out: they are how people get in. So does
 // a one-time login link, /login/<credential> -- a path, not a hash, because
 // the server answers it with this page (see showLoginConfirm).
@@ -56,6 +59,11 @@ const App = {
       this.showLoginConfirm();
       return;
     }
+    if ( this.viewCredential() !== "" ) {
+      this.showViewConfirm();
+      return;
+    }
+    if ( this.me ) this.showViewing( this.me );
     Join.init();
     Signup.init();
     Table.init( this.me );
@@ -102,6 +110,80 @@ const App = {
     } catch ( error ) {
       return "";
     }
+  },
+
+  // Only looking: a viewer account, or a browser opened through a view link.
+  // The page hides every [data-write] control and makes no writes of its
+  // own; the server refuses them anyway (security.ViewOnly).
+  readOnly() {
+    return Boolean( this.me && ( this.me.viewing || this.me.role === "viewer" ) );
+  },
+
+  // A view link is /view/<credential>: the same page, nothing spent yet.
+  viewCredential() {
+    const prefix = "/view/";
+    const path = window.location.pathname;
+    if ( path.indexOf( prefix ) !== 0 ) return "";
+    try {
+      return decodeURIComponent( path.slice( prefix.length ) ).replace( /\/+$/ , "" );
+    } catch ( error ) {
+      return "";
+    }
+  },
+
+  // Opening a view link only shows this, for the same reason as a login
+  // link. Someone signed in is told that opening the view signs them out of
+  // their own account: the browser then holds only the viewing session.
+  showViewConfirm() {
+    this.show( "screen-view" );
+    if ( this.me ) {
+      const warning = I18n.format( "view_confirm.switch_warning" , { name: this.me.display_name } );
+      if ( warning !== "" ) {
+        const box = Dom.get( "view-switch-warning" );
+        Dom.text( box , warning );
+        Dom.show( box , true );
+      }
+    }
+    const button = Dom.get( "view-confirm-button" );
+    button.addEventListener( "click" , async () => {
+      button.disabled = true;
+      try {
+        await Api.openView( this.viewCredential() );
+        window.location.replace( "/" );
+      } catch ( error ) {
+        if ( error.status === 400 ) {
+          window.history.replaceState( null , "" , "/" );
+          Dom.show( button , false );
+          Dom.show( Dom.get( "view-body" ) , false );
+          Dom.show( Dom.get( "view-switch-warning" ) , false );
+          Dom.show( Dom.get( "view-invalid" ) , true );
+          return;
+        }
+        button.disabled = false;
+        Toast.error( error );
+      }
+    } );
+  },
+
+  // Mark the page read-only for a viewer or a view link (style.css hides
+  // [data-write], and [data-sign-in] while viewing), and through a view link
+  // say whose account this is, with the way out.
+  showViewing( me ) {
+    document.documentElement.toggleAttribute( "data-view-only" , this.readOnly() );
+    const viewing = Boolean( me.viewing );
+    document.documentElement.toggleAttribute( "data-viewing" , viewing );
+    Dom.show( Dom.get( "viewing-banner" ) , viewing );
+    if ( !viewing ) return;
+    Dom.text( Dom.get( "viewing-text" ) , I18n.format( "app.viewing_body" , { name: me.display_name } ) );
+    const label = me.viewing.label || "";
+    Dom.text( Dom.get( "viewing-label" ) , label ? I18n.format( "app.viewing_label" , { label: label } ) : "" );
+    Dom.show( Dom.get( "viewing-label" ) , label !== "" );
+    Dom.get( "viewing-stop-button" ).addEventListener( "click" , async () => {
+      try {
+        await Api.logout();
+      } catch ( error ) { /* signed out or not, start again */ }
+      window.location.replace( "/" );
+    } );
   },
 
   // Opening a login link only shows this. The link is spent by the POST the
@@ -196,7 +278,7 @@ const App = {
       argument = match( "settings" );
     } else if ( hash === "#/logs" && this.me && this.me.game_admin ) {
       next = Logs;
-    } else if ( hash === "#/appearance" ) {
+    } else if ( hash === "#/appearance" && !this.readOnly() ) {
       next = ThemeEditor;
     } else if ( [ "#/rules" , "#/strategy" , "#/bots" , "#/about" ].indexOf( hash ) >= 0 ) {
       next = Guide;

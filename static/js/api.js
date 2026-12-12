@@ -124,6 +124,27 @@ const Api = {
     }
     return payload;
   },
+  // The one POST with no CSRF token, like login: opening a view link spends it.
+  openView( credential )       { return this.request( "/api/view" , { method: "POST" , body: { credential: credential } } ); },
+  // View links: this account shown read-only to whoever holds the link.
+  // options is the request body: label, max_uses, expires_in_minutes.
+  viewLinks()                  { return this.request( "/api/account/view-links" ); },
+  createViewLink( options )    { return this.post( "/api/account/view-links" , options ); },
+  revokeViewLink( linkId )     { return this.post( "/api/account/view-links/" + encodeURIComponent( linkId ) + "/revoke" ); },
+  userViewLinks( userId )      { return this.request( "/api/admin/users/" + userId + "/view-links" ); },
+  createUserViewLink( userId , options ) { return this.post( "/api/admin/users/" + userId + "/view-links" , options ); },
+  revokeUserViewLink( userId , linkId ) {
+    return this.post( "/api/admin/users/" + userId + "/view-links/" + encodeURIComponent( linkId ) + "/revoke" );
+  },
+  // Mirrors (admin only): one account's data kept copied into another's.
+  mirrors( userId )            { return this.request( "/api/admin/mirrors?user_id=" + encodeURIComponent( userId ) ); },
+  createMirror( fromUserId , toUserId , twoWay , onNameClash ) {
+    return this.post( "/api/admin/mirrors" , { from_user_id: fromUserId , to_user_id: toUserId , two_way: twoWay , on_name_clash: onNameClash } );
+  },
+  syncMirror( mirrorId )       { return this.post( "/api/admin/mirrors/" + encodeURIComponent( mirrorId ) + "/sync" ); },
+  deleteMirror( mirrorId , removeCopies ) {
+    return this.post( "/api/admin/mirrors/" + encodeURIComponent( mirrorId ) + "/delete" , { remove_copies: removeCopies } );
+  },
   setThemeDefaults( themes , builtins ) { return this.post( "/api/admin/theme-defaults" , { themes: themes , builtins: builtins || 0 } ); },
   revokeSession( id )          { return this.post( "/api/account/sessions/" + encodeURIComponent( id ) + "/revoke" ); },
   revokeOtherSessions()        { return this.post( "/api/account/sessions/revoke-others" ); },
@@ -194,6 +215,8 @@ const Api = {
   // A one-time link that signs another device in as you.
   myLoginLink()                { return this.post( "/api/account/login-link" ); },
   deleteMe()                   { return this.post( "/api/account/delete" ); },
+  // The one stream a page keeps open to hear what changed (changes.js).
+  changesPath( topics )        { return "/api/changes" + ( topics ? "?topics=" + encodeURIComponent( topics ) : "" ); },
 
   // Your own look and PIN.
   profileOptions()             { return this.request( "/api/profile/options" ); },

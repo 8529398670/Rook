@@ -45,6 +45,13 @@ type RequestInfo struct {
 type Viewer struct {
 	User  *models.User
 	Admin bool
+	// ReadOnly is a viewer-role account, or a browser opened through a view
+	// link: it sees the table as User does, and may do nothing at it. The
+	// view drops every right to act (cards to play, managing, hints, undo,
+	// reshuffle, inviting) and the table's join and watch links, which would
+	// let it sit down or hand the table on. The server refuses the writes
+	// themselves anyway (security.ViewOnly).
+	ReadOnly bool
 }
 
 // ViewOptions is what a watcher asked to see. A seated player always sees
@@ -97,6 +104,8 @@ type TableView struct {
 
 	// Admin tools.
 	IsAdmin         bool `json:"is_admin"`
+	// ReadOnly: this page may look and do nothing (Viewer.ReadOnly).
+	ReadOnly        bool `json:"read_only,omitempty" jsonschema_description:"You may only look: a viewer account, or a view link. Every right to act is off."`
 	// CanRewind: may use the move history here -- an admin, or a player
 	// given can_undo who sits at this table.
 	CanRewind       bool `json:"can_rewind"`
@@ -264,9 +273,15 @@ func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view
 		view.JoinCode = hub.ShareCode( table.JoinCode )
 		view.WatchCode = hub.ShareCode( table.WatchCode )
 	}
+	if viewer.ReadOnly {
+		view.ReadOnly = true
+		view.CanInvite , view.CanHint , view.CanManage , view.CanRewind , view.CanReshuffle = false , false , false , false , false
+		view.Requests = []RequestInfo{}
+		view.JoinCode , view.WatchCode = "" , ""
+	}
 	if table.Game != nil {
 		game_view := table.Game.ViewFor( perspective )
-		if observing {
+		if observing || viewer.ReadOnly {
 			// Watching a seat shows its cards, never the right to play them.
 			game_view.Legal = []string{}
 		}

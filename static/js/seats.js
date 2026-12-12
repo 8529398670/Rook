@@ -50,7 +50,7 @@ const Seats = {
     const view = Table.view;
     const info = view && view.seats[ seat ];
     if ( !info ) return;
-    const manageable = ( view.is_host || view.is_admin ) && info.kind !== "";
+    const manageable = ( view.is_host || view.is_admin ) && info.kind !== "" && !view.read_only;
     const person = this.person( info );
     if ( person ) {
       Player.open( person , manageable ? seat : -1 );
@@ -165,7 +165,7 @@ const Seats = {
       ].filter( Boolean ).join( " " );
 
       const avatar = element.querySelector( ".seat-avatar" );
-      const manageable = ( view.is_host || view.is_admin ) && info.kind !== "";
+      const manageable = ( view.is_host || view.is_admin ) && info.kind !== "" && !view.read_only;
       const person = this.person( info );
       const label = person ? I18n.format( "player.open_label" , { name: this.name( info ) } ) :
         manageable ? I18n.format( "seat_manage.open" , { name: this.name( info ) } ) : "";
@@ -242,7 +242,7 @@ const Seats = {
     container.setAttribute( "data-signature" , signature );
     Dom.clear( container );
     const button = function ( key , kind , run ) {
-      return Dom.el( "button" , { class: "small " + kind , text: I18n.get( key ) , attrs: { type: "button" } , on: { click: function () { run( seat ); } } } );
+      return Dom.el( "button" , { class: "small " + kind , text: I18n.get( key ) , attrs: { type: "button" , "data-write": "" } , on: { click: function () { run( seat ); } } } );
     };
     if ( canAsk ) {
       if ( asking ) {
