@@ -9,7 +9,8 @@
 //
 // Only the owner has the card: the routes are the owner's (role=OWNER), and
 // answer anyone else 404. settings.js calls Portal.init( me ) once it knows
-// who is signed in.
+// who is signed in. While auth.portal is off /api/me leaves service_accounts out of
+// capabilities, and the card stays hidden.
 const Portal = {
   me: null,
   wired: false,
@@ -17,6 +18,7 @@ const Portal = {
   async init( me ) {
     this.me = me;
     if ( me.api_keys_enabled === false || me.scope !== "c" ) return;
+    if ( !( me.capabilities || [] ).includes( "service_accounts" ) ) return;
     Dom.show( Dom.get( "portal-card" ) , true );
     if ( !this.wired ) {
       this.wired = true;

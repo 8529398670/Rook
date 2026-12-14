@@ -228,6 +228,7 @@ func liveConfig( boot *Config , boot_file *File , file *File ) ( next *Config ) 
 	next.LoginTokenTTL = seconds( file.Auth.LoginTokenTTLSeconds )
 	next.MultiUseLoginTokenTTL = seconds( file.Auth.MultiUseLoginTokenTTLSeconds )
 	next.APIKeysEnabled = file.Auth.APIKeys
+	next.PortalEnabled = file.Auth.Portal
 	next.TwoFactorEnabled = file.Auth.TwoFactor
 	next.InviteLinksEnabled = file.Auth.InviteLinks
 	next.SigninPinOff = file.Auth.SigninPin == false
@@ -248,6 +249,7 @@ func liveConfig( boot *Config , boot_file *File , file *File ) ( next *Config ) 
 	next.Logs.UIClicks = file.Logs.UIClicks
 	next.Logs.Echo = file.Logs.Echo
 
+	next.Transfer.MaxBytes = file.Transfer.MaxBytes
 	return
 }
 

@@ -30,8 +30,8 @@ import (
 // factor, sessions, keys, login and sign-up links) is a credential: none of
 // it is registered, so none of it is copied or mirrored.
 func init() {
-	RegisterUserData( UserData{ Name: "pictures" , Copy: copyPictures , Mirror: picturesMirror{} } )
-	RegisterUserData( UserData{ Name: "preferences" , Copy: copyPreferences , NotMirrored: settingsNotMirrored } )
+	RegisterUserData( UserData{ Name: "pictures" , Copy: copyPictures , Mirror: picturesMirror{} , Export: exportPictures , Import: importPictures , Left: leftPictures } )
+	RegisterUserData( UserData{ Name: "preferences" , Copy: copyPreferences , NotMirrored: settingsNotMirrored , Export: exportPreferences , Import: importPreferences } )
 	RegisterUserDataNotCopied( "tables" , "shared with the other players and watchers at the table" )
 	RegisterUserDataNotCopied( "games" , "the game history belongs to all four players of each game" )
 	RegisterUserDataNotCopied( "direct_messages" , "a conversation between two players, not one player's" )
@@ -111,7 +111,16 @@ func copyPictures( tx *db.Tx , from *User , to *User , ids *IDMap , options Copy
 		report.Copied++
 		room--
 	}
-	if to.Themes == nil || options.DryRun { return }
+	if options.DryRun { return }
+	err = repointThemePictures( tx , to , ids )
+	return
+}
+
+// repointThemePictures points to's themes at the pictures copied or
+// imported just now (the ids map, old picture id to new), and sends a theme
+// still naming a picture to may not use back to the look underneath.
+func repointThemePictures( tx *db.Tx , to *User , ids *IDMap ) ( err error ) {
+	if to.Themes == nil { return }
 	usable := map[ string ]bool{}
 	err = tx.ForEach( db.BucketBackgrounds , func() any { return &Background{} } , func( _ []byte , item any ) bool {
 		if background := item.( *Background ); background.Shared || background.OwnerID == to.ID { usable[ background.ID ] = true }
@@ -204,11 +213,37 @@ func ( picturesMirror ) MirrorDelete( tx *db.Tx , user *User , record MirrorReco
 	return
 }
 
+// preferencesRecord is a player's play preferences and avatar, as a copy
+// reads them from the source and a bundle carries them.
+type preferencesRecord struct {
+	BotLevel          string `json:"bot_level,omitempty"`
+	AutoPlayLevel     string `json:"auto_play_level,omitempty"`
+	HintLevel         string `json:"hint_level,omitempty"`
+	PlayerScores      *bool  `json:"player_scores,omitempty"`
+	LedGlow           *bool  `json:"led_glow,omitempty"`
+	WinGlow           *bool  `json:"win_glow,omitempty"`
+	PartnerBotOutbids bool   `json:"partner_bot_outbids,omitempty"`
+	Icon              string `json:"icon,omitempty"`
+	Color             string `json:"color,omitempty"`
+}
+
+func preferencesOf( user *User ) ( record preferencesRecord ) {
+	record = preferencesRecord{ BotLevel: user.BotLevel , AutoPlayLevel: user.AutoPlayLevel , HintLevel: user.HintLevel ,
+		PlayerScores: user.PlayerScores , LedGlow: user.LedGlow , WinGlow: user.WinGlow ,
+		PartnerBotOutbids: user.PartnerBotOutbids , Icon: user.Icon , Color: user.Color }
+	return
+}
+
 // copyPreferences gives to each of from's play preferences that to has not
 // changed from what a new player starts with (the admin's Game settings),
 // and from's avatar icon and color when to has none. Counted by preference;
 // one to has changed is skipped.
 func copyPreferences( tx *db.Tx , from *User , to *User , ids *IDMap , options CopyOptions ) ( report PartReport , err error ) {
+	report , err = applyPreferences( tx , preferencesOf( from ) , to )
+	return
+}
+
+func applyPreferences( tx *db.Tx , from preferencesRecord , to *User ) ( report PartReport , err error ) {
 	var settings AppSettings
 	err = tx.Get( db.BucketMeta , settingsKey , &settings )
 	if errors.Is( err , db.ErrNotFound ) { err = nil }
