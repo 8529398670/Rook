@@ -154,7 +154,7 @@ const Api = {
   setThemeDefaults( themes , builtins ) { return this.post( "/api/admin/theme-defaults" , { themes: themes , builtins: builtins || 0 } ); },
   revokeSession( id )          { return this.post( "/api/account/sessions/" + encodeURIComponent( id ) + "/revoke" ); },
   revokeOtherSessions()        { return this.post( "/api/account/sessions/revoke-others" ); },
-  listTeam()                   { return this.request( "/api/team" ); },
+  async listTeam()             { return ( await this.request( "/api/team" ) ).members; },
   async listUsers()            { return ( await this.request( "/api/admin/users" ) ).users; },
   createUser( name , role )    { return this.post( "/api/admin/users" , { display_name: name , role: role } ); },
   reissueLogin( userId )       { return this.post( "/api/admin/users/" + userId + "/reissue-login" ); },
@@ -194,13 +194,13 @@ const Api = {
   // API keys. createKey's expiresInDays is passed through as-is including null,
   // because the server reads absent as "use the default" and 0 as "never
   // expires" -- collapsing them here would lose the distinction.
-  listKeys()                   { return this.request( "/api/keys" ); },
+  async listKeys()             { return ( await this.request( "/api/keys" ) ).keys; },
   createKey( name , role , expiresInDays ) {
     return this.post( "/api/keys" , { name: name , role: role , expires_in_days: expiresInDays } );
   },
   revokeKey( keyId )           { return this.post( "/api/keys/" + encodeURIComponent( keyId ) + "/revoke" ); },
   setKeySignIn( keyId , on )   { return this.post( "/api/keys/" + encodeURIComponent( keyId ) + "/sign-in" , { may_sign_in: on } ); },
-  listAllKeys()                { return this.request( "/api/admin/keys" ); },
+  async listAllKeys()          { return ( await this.request( "/api/admin/keys" ) ).keys; },
   revokeAnyKey( keyId )        { return this.post( "/api/admin/keys/" + encodeURIComponent( keyId ) + "/revoke" ); },
   deleteAnyKey( keyId )        { return this.post( "/api/admin/keys/" + encodeURIComponent( keyId ) + "/delete" ); },
   setCanInvite( userId , flag ) { return this.post( "/api/admin/users/" + userId + "/can-invite" , { can_invite: flag } ); },
