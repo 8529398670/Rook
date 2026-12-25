@@ -21,6 +21,9 @@ app:
   viewing_body: "Viewing {name}'s account (read only)"
   viewing_label: "Link: {label}"
   viewing_stop_button: "Stop viewing"
+  # The owner's console (static/owner).
+  view_only_badge: "View only"
+  view_only_body: "You can look at everything here, but not change anything."
 
 # The sidebar, one entry per signed-in screen. menu labels the header's
 # button that opens/collapses it.
@@ -45,6 +48,15 @@ nav:
   # The owner's control session: every instance.
   owner_heading: "Owner"
   instances: "Instances"
+  # The owner's console (static/owner).
+  skip: "Skip to content"
+  top_label: "Top bar"
+  page_title: "{screen} · {app}"
+  version: "Version {version}"
+  account: "Account"
+  about: "About"
+  users: "Users"
+  all_keys: "All API keys"
 
 # Short confirmations shown as a toast at the bottom of the screen.
 ui:
@@ -59,10 +71,24 @@ ui:
   cancel: "Cancel"
   confirm: "Yes"
   more_actions: "More actions for {name}"
+  # The owner's console (static/owner).
+  copied: "Copied."
+  copy: "Copy"
+  unchanged: "Nothing to save."
+  copy_hint: "Selected. Press Ctrl+C, or Cmd+C on a Mac, to copy."
+  load_more: "Load more"
+  no_matches: "Nothing matches."
+  loading: "Loading"
+  edit: "Edit {label}: {value}"
+  qr_button: "QR code"
+  qr_label: "QR code for the link above"
+  show_password: "Show password"
 
 # Coming back to a tab that was left open (static/js/fresh.js).
 fresh:
   new_version: "A new version is available. It loads when you go to another screen."
+  # The owner's console (static/owner).
+  reload: "Reload"
 
 # Ctrl+Z / Ctrl+Y (static/js/undo.js). The toast reads "<undone> <label>",
 # e.g. "Undone: theme change", with a Redo button. Actions that announce
@@ -73,6 +99,29 @@ fresh:
 undo:
   rename_invite: "invite link label changed"
   deleted_invite: "invite link deleted"
+  # The owner's console (static/owner).
+  undone: "Undone:"
+  redone: "Redone:"
+  failed: "That could not be undone."
+  conflict: "It was changed somewhere else in the meantime, so it was left as it is."
+  button: "Undo"
+  redo_button: "Redo"
+  theme: "theme change"
+  theme_new: "new theme"
+  theme_copy: "theme duplicated"
+  theme_delete: "theme deleted"
+  theme_rename: "theme renamed"
+  theme_color: "color change"
+  theme_button: "button style change"
+  theme_reset: "colors reset"
+  theme_defaults_mine: "back to the default themes"
+  theme_defaults: "default themes change"
+  ip_name: "address name deleted"
+  sidebar: "sidebar"
+  rename: "name changed"
+  rename_key: "API key name changed"
+  rename_session: "device name changed"
+  deleted_key: "API key deleted"
 
 # The Appearance screen (static/js/themes_editor.js). Light is always the
 # default. Names for the built-in themes in static/js/theme.js, used until a
@@ -227,6 +276,33 @@ theme:
   picture_dim: "Darken it, so names on the table stay readable"
   picture_small: "This picture is small, so it may look blurry on a big screen. {width} × {height} or larger looks best."
   picture_portrait: "This picture is upright, so a computer shows only a band across its middle. A wide one ({width} × {height}) fits better."
+  # The owner's console (static/owner).
+  color_bar: "Bar across the top"
+  color_bar_text: "Bar text"
+  color_row_odd: "Table rows"
+  color_row_even: "Table rows, every other one"
+  color_accent_text: "Outline button"
+  color_second_text: "Headings"
+  color_info: "Info box"
+  color_info_border: "Info box border"
+  variant_secondary: "Secondary"
+  variant_success: "Success"
+  variant_warning: "Warning"
+  variant_info: "Info"
+  variant_light: "Light"
+  variant_dark: "Dark"
+  color_btn_text: "{variant} outline button"
+  check_outline_variant: "{variant} outline button on a card"
+  check_text_info: "Text in an info box"
+  check_outline_primary: "Outline button on a card"
+  check_heading: "Headings"
+  check_top_bar: "Text on the bar across the top"
+  check_row_odd: "Text in a table row"
+  check_row_even: "Text in every other table row"
+  check_link_row: "Links in every other table row"
+  preview_heading: "A heading"
+  preview_info: "An info box"
+  preview_row: "Table row {n}"
 
 chat_dock:
   heading: "Chat beside your cards"
@@ -380,6 +456,9 @@ signed_out:
   heading: "Welcome to the table"
   body: "There is no signup form here on purpose. Ask an admin for a login link, or for your group's invite link."
   invalid_link: "That link is invalid, expired, or has already been used. Ask for a new one."
+  # The owner's console (static/owner).
+  sign_in_expired: "That sign-in took too long and has expired. Start again."
+  session_ended: "You have been signed out. Your session ended, or it was signed out from another device."
 
 login_confirm:
   heading: "Sign in"
@@ -1142,6 +1221,36 @@ settings:
 # and how a link is described afterwards. {count}, {used}, {max} are numbers,
 # {date} a date, {name} an account's display name.
 login_links:
+  # The owner's console (static/owner).
+  uses_label: "Works"
+  uses_once: "Once"
+  uses_times: "{count} times"
+  uses_unlimited: "Any number of times"
+  expires_label: "Expires"
+  expires_default: "Default"
+  expires_help: "Default is the auth setting: short for a link that works once, longer for one that works more than once."
+  expires_30m: "In 30 minutes"
+  expires_1h: "In 1 hour"
+  expires_1d: "In 1 day"
+  expires_7d: "In 7 days"
+  expires_30d: "In 30 days"
+  expires_90d: "In 90 days"
+  expires_never: "Never"
+  make_button: "Make link"
+  works_once: "Works once"
+  works_times: "Works up to {count} times"
+  works_unlimited: "Works any number of times"
+  until: "until {date}"
+  never_expires: "never expires"
+  live: "Link: {used} of {max} used, {expires}"
+  live_unlimited: "Link: used {used} times, {expires}"
+  cancel_button: "Cancel link"
+  cancel_confirm: "Stop {name}'s login link working? Devices already signed in stay signed in."
+  cancelled_toast: "{name}'s login link has stopped working."
+  my_live: "Your login link: {used} of {max} used, {expires}."
+  my_live_unlimited: "Your login link: used {used} times, {expires}."
+  my_cancel_confirm: "Stop your login link working? Devices already signed in stay signed in."
+  my_cancelled_toast: "Your login link has stopped working."
 
 # What a view link opens (/view/...). Nothing is spent until the button is
 # pressed. A link made to open on its own skips this card.
@@ -1255,6 +1364,24 @@ join:
   submit: "Join the game"
   closed: "To join you need an account. Ask whoever sent this link for a login link."
   working: "Taking your seat…"
+  # The owner's console (static/owner).
+  heading: "Join {label}"
+  body: "Type your name. If you have joined through this link before, type the same name to sign back in on this device."
+  continue_button: "Continue"
+  did_you_mean: "Is one of these you?"
+  no_match: "Nobody with a name like that has joined through this link yet."
+  this_is_me: "That's me"
+  has_pin: "PIN"
+  create_new: "No, I'm new. Join as {name}"
+  create_first: "Join as {name}"
+  full: "This link has no places left. You can still sign back in if you joined through it before."
+  back_button: "Back"
+  pin_prompt: "Enter the PIN for {name}."
+  pin_label: "PIN"
+  pin_button: "Sign in"
+  switch_warning: "You are signed in as {name}. Continuing signs you out of that account."
+  invalid_heading: "This link is not working"
+  invalid: "This invite link is invalid, expired, or has been switched off. Ask whoever shared it for a new one."
 
 signup:
   kicker: "Sign in to Rook"
@@ -1377,6 +1504,14 @@ account:
   delete_heading: "Delete your account?"
   delete_body: "This can't be undone. Your sign-in links, sessions and API keys stop working, and you leave any table you are sitting at. Games already played keep your name."
   delete_confirm: "Delete my account"
+  # The owner's console (static/owner).
+  profile_heading: "Your name"
+  logout_description: "Sign out of this browser. Other devices stay signed in."
+  device_heading: "Sign in on another device"
+  device_description: "Make a login link for your own account and open it on your phone or another computer. It can work once, or several times until it expires. Making a new one cancels the link you had; devices already signed in stay signed in."
+  device_button: "Make a login link"
+  device_link_notice: "Open this on the other device. {summary}."
+  copy_button: "Copy"
 
 # Where this account is signed in, on the Account screen (static/js/sessions.js).
 sessions:
@@ -1397,6 +1532,14 @@ sessions:
   revoke_others_button: "Sign out everywhere else"
   revoke_others_heading: "Sign out every other device?"
   revoke_others_confirm: "Every device but this one will need a new login link to get back in."
+  # The owner's console (static/owner).
+  user_empty: "Not signed in anywhere."
+  user_heading: "Where {name} is signed in"
+  table_device: "Device"
+  table_ip: "Address"
+  table_seen: "Last active"
+  table_signed_in: "Signed in"
+  table_actions: "Actions"
 
 device_link:
   heading: "Sign in on another device"
@@ -1503,6 +1646,27 @@ admin:
   demoted: "{name} is now a player."
   superadmin_tag: "owner"
   superadmin_help: "The account this server was set up with. It always stays an admin and can't be disabled or deleted."
+  # The owner's console (static/owner).
+  empty: "No one to show."
+  search_label: "Search by name"
+  sessions_button: "Sessions"
+  create_heading: "Add someone"
+  list_heading: "People"
+  role_viewer: "viewer"
+  table_created: "Created"
+  reissue_heading: "New login link for {name}"
+  reissue_confirm: "A link {name} could still use stops working."
+  link_for: "Login link for {name}"
+  revoke_confirm: "End every session and login link that {name} has? The account stays enabled; send them a new link to let them back in."
+  role_changed_toast: "{name} is now: {role}"
+  role_picker_label: "Role of {name}"
+  make_viewer_confirm: "Make {name} a viewer? They can then look at everything they could before, but change nothing. It applies at once."
+  disable_confirm: "Disable {name}? They are signed out everywhere and their login link stops working."
+  disabled_toast: "{name} disabled"
+  revoked_toast: "{name} is signed out everywhere, and their links have stopped working."
+  enabled_toast: "{name} enabled. They may need a new link to sign in."
+  delete_confirm: "Permanently delete {name}? Their sessions and login links go with the account, and it cannot be undone. Disable the account instead if they might come back."
+  owner_label: "owner"
 
 api_keys:
   heading: "API keys"
@@ -1560,6 +1724,21 @@ api_keys:
   revoke_confirm: "Revoke this key? Anything using it stops working immediately."
   delete_button: "Delete"
   delete_confirm: "Delete this key for good? Anything using it stops working immediately, and it disappears from the list."
+  # The owner's console (static/owner).
+  empty: "No API keys yet."
+  all_empty: "No one has an API key yet."
+  search_label: "Search by name"
+  all_search_label: "Search by name or owner"
+  live_only_label: "Hide revoked and expired keys"
+  role_viewer: "viewer (reads only)"
+  expiry_button: "Expiry"
+  expiry_heading: "Change when {name} expires"
+  expiry_help: "Counted from today. 0 means it never expires."
+  expiry_changed: "Expiry changed."
+  sign_in_turned_on: "This key can now make sign-in links."
+  sign_in_turned_off: "This key can no longer make sign-in links. Any unused link it made has stopped working."
+  created_by: "Created by {name}"
+  created: "Created"
 
 # The readable API and MCP references (static/docs.html, static/js/docs.js):
 # /docs/api and /docs/mcp, linked from the API keys and MCP cards when
@@ -1572,6 +1751,12 @@ docs:
 
 # The About screen (static/js/about.js), in the menu while app.show_about is on.
 about:
+  # The owner's console (static/owner).
+  heading: "About"
+  version: "Version"
+  source: "Source"
+  api_reference: "API reference"
+  api_link: "api.json"
 # Only offered to non-admin accounts: an admin can never be signed in to
 # through an invite link, so a PIN would protect nothing.
 pin:
@@ -1740,6 +1925,11 @@ admin_keys:
   heading: "All API keys"
   description: "Every key in this app and who owns it. Revoke one to cut off whatever is using it, right away."
   table_owner: "Owner"
+  # The owner's console (static/owner).
+  create_heading: "Create a key for someone"
+  create_description: "The key acts as that person, at no more than their permission, and they can see that you made it."
+  list_heading: "Every key"
+  user_label: "Account"
 
 # The Logs screen (owner only; static/js/logs.js). Placeholders in {braces}
 # are filled in by the page. Days are UTC dates; times are the viewer's own.
@@ -1815,6 +2005,8 @@ logs:
   anonymous: "signed out"
   via_key: "(API key)"
   via_named_key: "· key {name}"
+  # The owner's console (static/owner).
+  ip_name_title: "Name an address"
 
 # The owner's Instances screen (static/js/instances.js; spec 14-instances.md).
 # Only the owner's control session sees it. {name} is an instance's name.
@@ -1901,6 +2093,9 @@ jobs:
   run_button: "Run now"
   job_purge: "Clear out expired records"
   job_prune_logs: "Apply log retention"
+  job_instances: "Delete the files of instances archived long ago"
+  job_mirrors: "Update mirrors"
+  job_purge_tables: "Clear out old finished tables"
 
 # The page a browser gets when a page load fails (404, 429, 500 and so on).
 # The server renders this, so it works when the app itself cannot load. "other"
@@ -2000,3 +2195,8 @@ errors:
   two_factor_on: "Two-factor sign-in is already on."
   two_factor_off: "Two-factor sign-in is not on."
   challenge_invalid: "That sign-in has expired. Start again."
+  # The owner's console (static/owner).
+  reference: "Something went wrong on the server. Reference: {reference}"
+  bad_ip_target: "That is not an address or a range. Try 10.0.0.5 or 10.0.0.0/24."
+  bad_ip_name: "A name is 1 to 80 characters."
+  logs_today: "Today's log is still being written, so it cannot be deleted."
