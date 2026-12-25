@@ -543,12 +543,12 @@ func ( handlers *Handlers ) AssignSeat( c fiber.Ctx , in *assignSeatIn ) ( err e
 	body := in.assignRequest
 	id := c.Params( "table_id" )
 	caller := security.UserFrom( c )
-	if caller.MayInvite() == false && viewerFrom( c ).Admin == false && handlers.hub( c ).IsHost( id , caller.ID ) == false {
+	if caller.MayInvite() == false && handlers.hub( c ).AdminAt( id , caller , viewerFrom( c ).Admin ) == false && handlers.hub( c ).IsHost( id , caller.ID ) == false {
 		err = handlers.tableError( c , tables.ErrCannotInvite )
 		return
 	}
-	invitee , get_err := models.GetUser( handlers.store( c ) , body.UserID )
-	if get_err != nil || invitee == nil || invitee.Disabled() {
+	invitee := handlers.hub( c ).Person( body.UserID )
+	if invitee == nil || invitee.Disabled() {
 		err = badRequest( c , "no_such_user" )
 		return
 	}

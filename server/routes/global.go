@@ -7,8 +7,6 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	apidoc "rook/server/apidoc"
-
-	models "rook/server/models"
 	security "rook/server/security"
 	tables "rook/server/tables"
 )
@@ -134,7 +132,7 @@ func ( handlers *Handlers ) PlayerPresence( c fiber.Ctx , in *dmUserIn ) ( err e
 		return
 	}
 	presence := tables.Presence{}
-	if user , user_err := models.GetUser( handlers.store( c ) , other ); user_err == nil && user.Disabled() == false {
+	if user := handlers.hub( c ).Person( other ); user != nil && user.Disabled() == false {
 		presence = handlers.hub( c ).PresenceOf( other )
 	}
 	err = c.JSON( presence )

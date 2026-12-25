@@ -117,6 +117,10 @@ func ( handlers *Handlers ) ResetTo( c fiber.Ctx , in *resetToIn ) ( err error )
 func ( handlers *Handlers ) SetTableObservers( c fiber.Ctx , in *setTableObserversIn ) ( err error ) {
 	body := in.observersRequest
 	id := c.Params( "table_id" )
+	if handlers.hub( c ).AdminAt( id , security.UserFrom( c ) , true ) == false {
+		err = handlers.tableError( c , tables.ErrNotHost )
+		return
+	}
 	err = handlers.tableResult( c , id , handlers.hub( c ).SetObserversSeeAll( id , body.SeeAll ) )
 	return
 }
@@ -132,7 +136,7 @@ func ( handlers *Handlers ) SetTableTrickPause( c fiber.Ctx , in *setTableTrickP
 	id := c.Params( "table_id" )
 	actor := security.ActorFrom( c )
 	var user *models.User
-	if actor != nil && actor.IsAdmin() == false { user = actor.User }
+	if actor != nil && handlers.hub( c ).AdminAt( id , actor.User , actor.IsAdmin() ) == false { user = actor.User }
 	err = handlers.tableResult( c , id , handlers.hub( c ).SetTrickPause( id , user , body.MS ) )
 	return
 }
@@ -149,7 +153,7 @@ func ( handlers *Handlers ) SetTablePowers( c fiber.Ctx , in *setTablePowersIn )
 	id := c.Params( "table_id" )
 	actor := security.ActorFrom( c )
 	var user *models.User
-	if actor != nil && actor.IsAdmin() == false { user = actor.User }
+	if actor != nil && handlers.hub( c ).AdminAt( id , actor.User , actor.IsAdmin() ) == false { user = actor.User }
 	err = handlers.tableResult( c , id , handlers.hub( c ).SetTablePowers( id , user , body.TablePowers ) )
 	return
 }
@@ -309,8 +313,7 @@ func ( handlers *Handlers ) isOwner( c fiber.Ctx ) ( result bool ) {
 // at a table they are sitting at whose owner allows undo.
 func ( handlers *Handlers ) RequireRewind( c fiber.Ctx ) ( err error ) {
 	actor := security.ActorFrom( c )
-	allowed := actor != nil && ( actor.IsAdmin() ||
-		( actor.User.CanUndo && handlers.hub( c ).MayRewind( c.Params( "table_id" ) , actor.User.ID ) ) )
+	allowed := actor != nil && handlers.hub( c ).MayUseHistory( c.Params( "table_id" ) , actor.User , actor.IsAdmin() )
 	if allowed == false {
 		err = apidoc.Refuse( c , fiber.StatusForbidden , "forbidden" , apidoc.CodeNotAdmin )
 		return

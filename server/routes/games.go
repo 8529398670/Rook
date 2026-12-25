@@ -6,6 +6,7 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	apidoc "rook/server/apidoc"
+	security "rook/server/security"
 )
 
 // The game history: every finished or abandoned game, open to any signed-in
@@ -50,11 +51,15 @@ func ( handlers *Handlers ) GetGame( c fiber.Ctx , in *getGameIn ) ( err error )
 }
 
 // DeleteGame removes a game from the history. Registered behind RequireInstanceAdmin: the owner or an instance admin.
+// With instances linked, an instance admin removes their own instance's copy
+// and the owner every copy.
 //
 // @route("POST /api/games/{game_id}/delete", summary="Delete game", tag="Games", role=ADMIN, use=[handlers.Guard.RequireInstanceAdmin],
 // )
 func ( handlers *Handlers ) DeleteGame( c fiber.Ctx , in *deleteGameIn ) ( err error ) {
-	if delete_err := handlers.hub( c ).DeleteGame( c.Params( "game_id" ) ); delete_err != nil {
+	remove := handlers.hub( c ).DeleteGame
+	if security.UserFrom( c ).IsSeat() { remove = handlers.hub( c ).DeleteGameEverywhere }
+	if delete_err := remove( c.Params( "game_id" ) ); delete_err != nil {
 		err = handlers.tableError( c , delete_err )
 		return
 	}

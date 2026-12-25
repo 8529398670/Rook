@@ -530,6 +530,14 @@
           "name": {
             "type": "string"
           },
+          "number": {
+            "description": "A small number of the instance's own, never reused.",
+            "type": "integer"
+          },
+          "play_group": {
+            "description": "The same for every instance whose players see and play with each other. Absent when it plays on its own.",
+            "type": "string"
+          },
           "status": {
             "type": "string"
           }
@@ -14005,6 +14013,111 @@
           }
         ],
         "summary": "Set an instance's limits",
+        "tags": [
+          "Instances"
+        ],
+        "x-required-role": "owner"
+      }
+    },
+    "/api/owner/instances/{iid}/plays-with": {
+      "post": {
+        "description": "Makes this instance and the ones listed one group, whose players share the lobby, tables, chat, direct messages and online list without being told they are in different instances. The list is the whole group: one listed that was in another group moves to this one, and any left out of the old group stay together without this one. Players who no longer play together lose their seats at each other's tables at once. Accounts and settings are never shared.",
+        "operationId": "post_api_owner_instances_iid_plays_with",
+        "parameters": [
+          {
+            "description": "The instance's id.",
+            "in": "path",
+            "name": "iid",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_-]{12}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "csrf_token": {
+                    "description": "From GET /api/me. Browser sessions only.",
+                    "type": "string"
+                  },
+                  "iids": {
+                    "description": "The other instances it plays with, all of them. Empty: it plays on its own.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1000,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "iids"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "plays_with": {
+                      "description": "The other instances it now plays with.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "plays_with"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "410": {
+            "$ref": "#/components/responses/E410"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Choose who an instance plays with",
         "tags": [
           "Instances"
         ],

@@ -19,6 +19,9 @@ type GlobalChatLine struct {
 	Text   string    `json:"text"`
 	At     time.Time `json:"at"`
 	Edited bool      `json:"edited,omitempty"`
+	// Ref is the same on every linked instance's copy of the line, so an
+	// edit finds them all (tables/linked.go). Never sent to a page.
+	Ref string `json:"ref,omitempty" jsonschema_description:"Kept by the server; never sent."`
 }
 
 // The recent lines are kept as one record, rewritten on every message. The

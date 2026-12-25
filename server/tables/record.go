@@ -107,6 +107,10 @@ func ( hand *RecordHand ) fromState( state *game.State ) {
 }
 
 func ( hub *Hub ) Record( id string ) ( record GameRecord , err error ) {
+	if there := hub.holder( id ); there != nil {
+		record , err = there.Record( id )
+		return
+	}
 	table := hub.table( id )
 	if table == nil {
 		err = ErrNoSuchTable

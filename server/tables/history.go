@@ -5,6 +5,7 @@ import (
 	fmt "fmt"
 
 	game "rook/server/game"
+	models "rook/server/models"
 )
 
 // Every move in a game is recorded as an Action, deck and all. Because the
@@ -162,10 +163,22 @@ func ( table *Table ) rebuild( cursor int ) ( err error ) {
 	return
 }
 
-// Undo, Redo, ResetTo and Resume are admin-only; the route checks the
-// caller's effective role before calling them.
+// Undo, Redo, ResetTo, Resume and History take no user: the route asks
+// MayUseHistory before calling them.
+
+// MayUseHistory is whether user, an admin here or not, may use the move
+// history at table id: an admin there, or a player given can_undo who sits at
+// it while its owner allows undo.
+func ( hub *Hub ) MayUseHistory( id string , user *models.User , admin bool ) ( result bool ) {
+	result = hub.AdminAt( id , user , admin ) || ( user.CanUndo && hub.MayRewind( id , user.ID ) )
+	return
+}
 
 func ( hub *Hub ) Undo( id string ) ( err error ) {
+	if there := hub.holder( id ); there != nil {
+		err = there.Undo( id )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if table.Cursor == 0 {
 			fn_err = ErrNothingToUndo
@@ -180,6 +193,10 @@ func ( hub *Hub ) Undo( id string ) ( err error ) {
 }
 
 func ( hub *Hub ) Redo( id string ) ( err error ) {
+	if there := hub.holder( id ); there != nil {
+		err = there.Redo( id )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if table.Cursor >= len( table.Log ) {
 			fn_err = ErrNothingToRedo
@@ -197,6 +214,10 @@ func ( hub *Hub ) Redo( id string ) ( err error ) {
 // moves. The moves after it stay in the log -- redo still reaches them --
 // until somebody plays a different move from here.
 func ( hub *Hub ) ResetTo( id string , cursor int ) ( err error ) {
+	if there := hub.holder( id ); there != nil {
+		err = there.ResetTo( id , cursor )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if fn_err = table.rebuild( cursor ); fn_err == nil {
 			table.Held = true
@@ -207,6 +228,10 @@ func ( hub *Hub ) ResetTo( id string , cursor int ) ( err error ) {
 }
 
 func ( hub *Hub ) Resume( id string ) ( err error ) {
+	if there := hub.holder( id ); there != nil {
+		err = there.Resume( id )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if table.Held == false {
 			fn_err = ErrNotHeld
@@ -248,6 +273,10 @@ type HistoryEntry struct {
 }
 
 func ( hub *Hub ) History( id string ) ( history HistoryView , err error ) {
+	if there := hub.holder( id ); there != nil {
+		history , err = there.History( id )
+		return
+	}
 	table := hub.table( id )
 	if table == nil {
 		err = ErrNoSuchTable

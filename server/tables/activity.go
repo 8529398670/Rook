@@ -33,6 +33,13 @@ func ( hub *Hub ) Touch( user_id uint64 ) {
 
 // PresenceOf answers whether user_id is online, and if so whether idle.
 func ( hub *Hub ) PresenceOf( user_id uint64 ) ( presence Presence ) {
+	home , account := hub.homeOf( user_id )
+	if home == nil { return }
+	if home != hub {
+		presence = home.PresenceOf( account )
+		return
+	}
+	user_id = account
 	hub.global_mu.Lock()
 	_ , open := hub.presence[ user_id ]
 	presence.Online = open || hub.wasOnline( user_id )

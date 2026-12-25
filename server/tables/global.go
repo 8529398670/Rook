@@ -45,13 +45,8 @@ func ( hub *Hub ) SubscribeGlobal( user_id uint64 ) ( subscriber *Subscriber ) {
 	arrived := hub.presence[ user_id ] == 1 && hub.wasOnline( user_id ) == false
 	// Opening the app is activity; a stream's routine reconnect is not.
 	if arrived { hub.active_at[ user_id ] = time.Now() }
-	others := hub.globalList()
 	hub.global_mu.Unlock()
-	if arrived {
-		for _ , other := range others {
-			other.ring()
-		}
-	}
+	if arrived { hub.notifyGlobal() }
 	return
 }
 
@@ -88,11 +83,8 @@ func ( hub *Hub ) UnsubscribeGlobal( subscriber *Subscriber ) {
 		if left , ok := hub.presence_left[ user_id ]; ok && time.Since( left ) >= onlineGrace {
 			delete( hub.presence_left , user_id )
 		}
-		others := hub.globalList()
 		hub.global_mu.Unlock()
-		for _ , other := range others {
-			other.ring()
-		}
+		hub.notifyGlobal()
 	} )
 }
 
@@ -114,7 +106,22 @@ func ( hub *Hub ) globalList() ( result []*Subscriber ) {
 	return
 }
 
+// notifyGlobal wakes everyone who shares this Hub's online list and chat.
 func ( hub *Hub ) notifyGlobal() {
+	hub.ringGlobalHere()
+	for _ , there := range hub.linkedHubs() { there.ringGlobalHere() }
+}
+
+// saveGlobalChat is called with global_mu held, so two messages can never be
+// written out of order. A failed write is logged, as with a table: the line
+// is already in memory and the next message writes the whole list again.
+func ( hub *Hub ) saveGlobalChat() {
+	if err := models.SaveGlobalChat( hub.store , hub.global_chat ); err != nil {
+		log.Printf( "[tables] could not save the global chat: %v" , err )
+	}
+}
+
+func ( hub *Hub ) ringGlobalHere() {
 	hub.global_mu.Lock()
 	others := hub.globalList()
 	hub.global_mu.Unlock()
@@ -135,33 +142,31 @@ func ( hub *Hub ) GlobalChat( user *models.User , text string ) ( err error ) {
 		err = ErrBadChat
 		return
 	}
-	hub.global_mu.Lock()
-	hub.global_seq++
-	hub.global_chat = append( hub.global_chat , models.GlobalChatLine{
-		Seq: hub.global_seq , UserID: user.ID , Name: user.DisplayName , Icon: user.Icon , Color: user.Color ,
-		Text: text , At: time.Now().UTC() ,
-	} )
-	if len( hub.global_chat ) > maxGlobalLines {
-		hub.global_chat = append( []models.GlobalChatLine( nil ) , hub.global_chat[ len( hub.global_chat )-maxGlobalLines: ]... )
+	line := models.GlobalChatLine{
+		UserID: user.ID , Name: user.DisplayName , Icon: user.Icon , Color: user.Color , Text: text , At: time.Now().UTC() ,
 	}
-	// Saved under the lock so two messages can never be written out of
-	// order. A failed write is logged, as with a table: the line is already
-	// in memory and the next message writes the whole list again.
-	if save_err := models.SaveGlobalChat( hub.store , hub.global_chat ); save_err != nil {
-		log.Printf( "[tables] could not save the global chat: %v" , save_err )
-	}
-	others := hub.globalList()
-	hub.global_mu.Unlock()
-	for _ , other := range others {
-		other.ring()
+	linked := hub.linkedHubs()
+	if len( linked ) > 0 { line.Ref = newCode() }
+	hub.addGlobalLine( line )
+	hub.ringGlobalHere()
+	for _ , there := range linked {
+		copied := line
+		copied.UserID = hub.toward( there , user.ID )
+		there.receiveChat( copied )
 	}
 	return
 }
 
+// globalChange is an edit or a delete of the line at index of a lobby chat.
+type globalChange func( lines []models.GlobalChatLine , index int ) ( changed []models.GlobalChatLine )
+
 // changeGlobalChat runs change on the line seq, which must be user's own
-// unless user is a moderator (the owner), then saves the chat and rings every global stream -- the tail of
-// GlobalChat, for an edit or a delete.
-func ( hub *Hub ) changeGlobalChat( user *models.User , moderator bool , seq int , change func( index int ) ) ( err error ) {
+// unless user is a moderator (the owner or an instance admin), then saves the
+// chat and rings every global stream. Copies of the line in linked instances
+// change with it when it is the user's own or someone's of this instance, or
+// the user is the owner: an instance admin does not moderate what other
+// instances see of their own players.
+func ( hub *Hub ) changeGlobalChat( user *models.User , moderator bool , seq int , change globalChange ) ( err error ) {
 	hub.global_mu.Lock()
 	index := -1
 	for candidate , line := range hub.global_chat {
@@ -181,15 +186,12 @@ func ( hub *Hub ) changeGlobalChat( user *models.User , moderator bool , seq int
 		hub.global_mu.Unlock()
 		return
 	}
-	change( index )
-	if save_err := models.SaveGlobalChat( hub.store , hub.global_chat ); save_err != nil {
-		log.Printf( "[tables] could not save the global chat: %v" , save_err )
-	}
-	others := hub.globalList()
+	line := hub.global_chat[ index ]
+	hub.global_chat = change( hub.global_chat , index )
+	hub.saveGlobalChat()
 	hub.global_mu.Unlock()
-	for _ , other := range others {
-		other.ring()
-	}
+	hub.ringGlobalHere()
+	if line.UserID >> personShift == 0 || outranks( user , moderator ) { hub.changeCopies( line.Ref , change ) }
 	return
 }
 
@@ -205,8 +207,11 @@ func ( hub *Hub ) EditGlobalChat( user *models.User , moderator bool , seq int ,
 		err = ErrBadChat
 		return
 	}
-	err = hub.changeGlobalChat( user , moderator , seq , func( index int ) {
-		hub.global_chat[ index ].Text , hub.global_chat[ index ].Edited = text , true
+	err = hub.changeGlobalChat( user , moderator , seq , func( lines []models.GlobalChatLine , index int ) ( changed []models.GlobalChatLine ) {
+		// A fresh list: a snapshot may still be reading the old one.
+		changed = append( []models.GlobalChatLine{} , lines... )
+		changed[ index ].Text , changed[ index ].Edited = text , true
+		return
 	} )
 	return
 }
@@ -214,8 +219,9 @@ func ( hub *Hub ) EditGlobalChat( user *models.User , moderator bool , seq int ,
 // DeleteGlobalChat takes one of your own lines out of the shared chat
 // (anyone's, for a moderator).
 func ( hub *Hub ) DeleteGlobalChat( user *models.User , moderator bool , seq int ) ( err error ) {
-	err = hub.changeGlobalChat( user , moderator , seq , func( index int ) {
-		hub.global_chat = append( hub.global_chat[ :index:index ] , hub.global_chat[ index+1: ]... )
+	err = hub.changeGlobalChat( user , moderator , seq , func( lines []models.GlobalChatLine , index int ) ( changed []models.GlobalChatLine ) {
+		changed = append( lines[ :index:index ] , lines[ index+1: ]... )
+		return
 	} )
 	return
 }
@@ -232,7 +238,29 @@ func ( hub *Hub ) Global() ( view GlobalView ) {
 	hub.global_mu.Lock()
 	chat := hub.global_chat
 	if len( chat ) > viewGlobalLines { chat = chat[ len( chat )-viewGlobalLines: ] }
-	view.Chat = append( view.Chat , chat... )
+	for _ , line := range chat {
+		line.Ref = ""
+		view.Chat = append( view.Chat , line )
+	}
+	hub.global_mu.Unlock()
+
+	view.Online = hub.onlineHere()
+	for _ , there := range hub.linkedHubs() {
+		for _ , person := range there.onlineHere() {
+			person.ID = there.toward( hub , person.ID )
+			view.Online = append( view.Online , person )
+		}
+	}
+	sort.SliceStable( view.Online , func( a , b int ) bool {
+		return strings.ToLower( view.Online[ a ].DisplayName ) < strings.ToLower( view.Online[ b ].DisplayName )
+	} )
+	return
+}
+
+// onlineHere is who of this instance is online.
+func ( hub *Hub ) onlineHere() ( online []OnlineUser ) {
+	online = []OnlineUser{}
+	hub.global_mu.Lock()
 	ids := []uint64{}
 	for user_id := range hub.presence {
 		ids = append( ids , user_id )
@@ -245,10 +273,7 @@ func ( hub *Hub ) Global() ( view GlobalView ) {
 	for _ , user_id := range ids {
 		user , err := models.GetUser( hub.store , user_id )
 		if err != nil || user.Disabled() { continue }
-		view.Online = append( view.Online , OnlineUser{ ID: user.ID , DisplayName: user.DisplayName , Icon: user.Icon , Color: user.Color } )
+		online = append( online , OnlineUser{ ID: user.ID , DisplayName: user.DisplayName , Icon: user.Icon , Color: user.Color } )
 	}
-	sort.Slice( view.Online , func( a , b int ) bool {
-		return strings.ToLower( view.Online[ a ].DisplayName ) < strings.ToLower( view.Online[ b ].DisplayName )
-	} )
 	return
 }

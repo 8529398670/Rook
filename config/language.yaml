@@ -53,6 +53,12 @@ ui:
   size_kb: "{count} KB"
   size_mb: "{count} MB"
   size_gb: "{count} GB"
+  # Every dialog in the owner's console. {name} is what the row is about.
+  save: "Save"
+  saved: "Saved."
+  cancel: "Cancel"
+  confirm: "Yes"
+  more_actions: "More actions for {name}"
 
 # Coming back to a tab that was left open (static/js/fresh.js).
 fresh:
@@ -1814,7 +1820,7 @@ logs:
 # Only the owner's control session sees it. {name} is an instance's name.
 instances:
   heading: "Instances"
-  description: "Each instance is a separate set of accounts and data. Nobody in one can see another, or learn that it exists."
+  description: "Each instance is a separate set of accounts and data. Nobody in one can see another, or learn that it exists, unless you let them play together."
   create_heading: "New instance"
   name_label: "Name"
   admin_name_label: "Its first instance admin"
@@ -1840,6 +1846,13 @@ instances:
   admins_heading: "Instance admins of {name}"
   admins_label: "Accounts"
   admins_help: "Ticked accounts manage everyone in this instance. Unticking one makes it an admin."
+  plays_with_button: "Plays with"
+  plays_with_heading: "Who {name} plays with"
+  plays_with_label: "Instances"
+  plays_with_help: "Players of the ticked instances and this one share one lobby: tables, chat, direct messages and who is online. They are not told they are in different instances. Unticking one takes its players out of the others' tables at once. Accounts and settings stay separate."
+  # {names} is a list of instance names.
+  plays_with_line: "Plays with {names}"
+  plays_with_none: "There is no other instance to play with yet."
   rename_button: "Rename"
   rename_heading: "Rename instance"
   limits_button: "Limits"

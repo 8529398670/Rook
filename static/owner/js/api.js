@@ -213,6 +213,7 @@ const Api = {
   instancePath( iid , verb )   { return "/api/owner/instances/" + encodeURIComponent( iid ) + "/" + verb; },
   renameInstance( iid , name ) { return this.post( this.instancePath( iid , "rename" ) , { name: name } ); },
   setInstanceLimits( iid , limits ) { return this.post( this.instancePath( iid , "limits" ) , limits ); },
+  setPlaysWith( iid , iids )   { return this.post( this.instancePath( iid , "plays-with" ) , { iids: iids } ); },
   setInstanceOverrides( iid , overrides ) { return this.post( this.instancePath( iid , "auth-overrides" ) , overrides ); },
   instanceAccounts( iid )      { return this.request( this.instancePath( iid , "accounts" ) ); },
   setInstanceAdmin( iid , userId , on ) { return this.post( this.instancePath( iid , "admins" ) , { user_id: userId , on: on } ); },

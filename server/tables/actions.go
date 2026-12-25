@@ -35,6 +35,10 @@ func ( table *Table ) seated( user *models.User ) ( seat int , err error ) {
 }
 
 func ( hub *Hub ) Sit( id string , user *models.User , seat int ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.Sit( id , guest , seat )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if validSeat( seat ) == false {
 			fn_err = ErrBadSeat
@@ -59,6 +63,10 @@ func ( hub *Hub ) Sit( id string , user *models.User , seat int ) ( err error ) 
 // Leave frees the seat. Mid-game that pauses the table rather than ending it:
 // the hand stays where it is for whoever sits down next, person or bot.
 func ( hub *Hub ) Leave( id string , user *models.User ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.Leave( id , guest )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		seat := table.seatOf( user.ID )
 		if seat < 0 {
@@ -96,6 +104,10 @@ func HintLevelOf( user *models.User ) ( level game.Level ) {
 // -- on each of their turns until the hand ends. Only while cards are being played -- bidding and the
 // kitty are real decisions.
 func ( hub *Hub ) SetAutoPlay( id string , user *models.User , on bool ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.SetAutoPlay( id , guest , on )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if _ , fn_err = table.seated( user ); fn_err != nil { return }
 		if table.Game == nil || table.Game.Phase != game.PhasePlaying {
@@ -160,6 +172,10 @@ func ( table *Table ) dress( bot *Seat , look BotLook ) {
 
 // AddBotLooking is AddBot with a random look (see BotLook).
 func ( hub *Hub ) AddBotLooking( id string , user *models.User , seat int , level string , look BotLook ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.AddBotLooking( id , guest , seat , level , look )
+		return
+	}
 	parsed , ok := game.ParseLevel( level )
 	if ok == false {
 		err = game.ErrBadLevel
@@ -186,6 +202,10 @@ func ( hub *Hub ) AddBotLooking( id string , user *models.User , seat int , leve
 // RemoveBot frees a computer player's seat for a person. Mid-game that pauses
 // the table until someone sits there.
 func ( hub *Hub ) RemoveBot( id string , user *models.User , seat int ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.RemoveBot( id , guest , seat )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if _ , fn_err = table.seated( user ); fn_err != nil { return }
 		if validSeat( seat ) == false {
@@ -208,6 +228,10 @@ func ( hub *Hub ) RemoveBot( id string , user *models.User , seat int ) ( err er
 // table, exactly as if they had left; taking yourself out is what Leave is
 // for.
 func ( hub *Hub ) RemovePlayer( id string , caller *models.User , admin bool , seat int ) ( err error ) {
+	if there , guest := hub.away( id , caller ); there != nil {
+		err = there.RemovePlayer( id , guest , outranks( caller , admin ) , seat )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if admin == false && table.HostID != caller.ID {
 			fn_err = ErrNotHost
@@ -231,6 +255,10 @@ func ( hub *Hub ) RemovePlayer( id string , caller *models.User , admin bool , s
 // name at this table: the host's call, or an admin's. An empty name gives
 // them their own back.
 func ( hub *Hub ) RenameSeat( id string , caller *models.User , admin bool , seat int , name string ) ( err error ) {
+	if there , guest := hub.away( id , caller ); there != nil {
+		err = there.RenameSeat( id , guest , outranks( caller , admin ) , seat , name )
+		return
+	}
 	name = strings.TrimSpace( name )
 	if utf8.RuneCountInString( name ) > maxNameLength {
 		err = ErrBadSeatName
@@ -260,6 +288,10 @@ func ( hub *Hub ) RenameSeat( id string , caller *models.User , admin bool , sea
 // none of them what it or anyone else at the table has now: the host's call,
 // or an admin's. A name the host gave it is dropped for the new one.
 func ( hub *Hub ) ShuffleBot( id string , caller *models.User , admin bool , seat int , look BotLook ) ( err error ) {
+	if there , guest := hub.away( id , caller ); there != nil {
+		err = there.ShuffleBot( id , guest , outranks( caller , admin ) , seat , look )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if admin == false && table.HostID != caller.ID {
 			fn_err = ErrNotHost
@@ -289,6 +321,10 @@ func ( hub *Hub ) ShuffleBot( id string , caller *models.User , admin bool , sea
 // UnshuffleBot puts back the look a bot had before its last shuffle: the
 // host's call, or an admin's. Each call steps one shuffle further back.
 func ( hub *Hub ) UnshuffleBot( id string , caller *models.User , admin bool , seat int ) ( err error ) {
+	if there , guest := hub.away( id , caller ); there != nil {
+		err = there.UnshuffleBot( id , guest , outranks( caller , admin ) , seat )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if admin == false && table.HostID != caller.ID {
 			fn_err = ErrNotHost
@@ -320,6 +356,10 @@ func ( hub *Hub ) UnshuffleBot( id string , caller *models.User , admin bool , s
 // SetBotLook picks a bot's emoji and background color by hand: the host's
 // call, or an admin's. "" for either is the robot badge and the usual color.
 func ( hub *Hub ) SetBotLook( id string , caller *models.User , admin bool , seat int , icon string , color string ) ( err error ) {
+	if there , guest := hub.away( id , caller ); there != nil {
+		err = there.SetBotLook( id , guest , outranks( caller , admin ) , seat , icon , color )
+		return
+	}
 	if models.ValidIcon( icon ) == false || models.ValidColor( color ) == false {
 		err = ErrBadLook
 		return
@@ -348,6 +388,10 @@ func ( hub *Hub ) SetBotLook( id string , caller *models.User , admin bool , sea
 // an admin's, at any point. Mid-hand the bot simply plays its next move at
 // the new level.
 func ( hub *Hub ) SetBotLevel( id string , caller *models.User , admin bool , seat int , level string ) ( err error ) {
+	if there , guest := hub.away( id , caller ); there != nil {
+		err = there.SetBotLevel( id , guest , outranks( caller , admin ) , seat , level )
+		return
+	}
 	parsed , ok := game.ParseLevel( level )
 	if ok == false || level == "" {
 		err = game.ErrBadLevel
@@ -375,6 +419,10 @@ func ( hub *Hub ) SetBotLevel( id string , caller *models.User , admin bool , se
 // IsHost says whether user_id hosts the table, for routes that let the host
 // do something the user's own flags would not.
 func ( hub *Hub ) IsHost( id string , user_id uint64 ) ( result bool ) {
+	if there := hub.holder( id ); there != nil {
+		result = there.IsHost( id , hub.toward( there , user_id ) )
+		return
+	}
 	table := hub.table( id )
 	if table == nil { return }
 	table.mu.Lock()
@@ -393,6 +441,10 @@ func ( hub *Hub ) Reserve( id string , seat int , invitee *models.User ) ( err e
 // ReserveFrom is Reserve with who did the inviting, so the invitee is told
 // who asked them (inviter may be nil).
 func ( hub *Hub ) ReserveFrom( id string , seat int , invitee *models.User , inviter *models.User ) ( err error ) {
+	if there := hub.holder( id ); there != nil {
+		err = there.ReserveFrom( id , seat , hub.guest( there , invitee ) , hub.guest( there , inviter ) )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if validSeat( seat ) == false {
 			fn_err = ErrBadSeat
@@ -420,6 +472,10 @@ func ( hub *Hub ) ReserveFrom( id string , seat int , invitee *models.User , inv
 // account: is that seat actually free? Creating the person first and then
 // failing to seat them would leave an orphaned account behind.
 func ( hub *Hub ) CanReserve( id string , seat int ) ( err error ) {
+	if there := hub.holder( id ); there != nil {
+		err = there.CanReserve( id , seat )
+		return
+	}
 	table := hub.table( id )
 	if table == nil {
 		err = ErrNoSuchTable
@@ -448,6 +504,10 @@ const (
 // on one seat each hand from there. After a game ends, the same call starts a
 // rematch with the deal moved on, whatever dealer is passed.
 func ( hub *Hub ) Start( id string , user *models.User , dealer int ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.Start( id , guest , dealer )
+		return
+	}
 	if dealer != DealerHost && dealer != DealerRandom && validSeat( dealer ) == false {
 		err = ErrBadSeat
 		return
@@ -495,6 +555,10 @@ func ( table *Table ) firstBidder( dealer int ) ( seat int ) {
 // cannot go on with a chair empty) or held by an admin. The move is
 // recorded in the table's history, which is what undo replays.
 func ( hub *Hub ) play( id string , user *models.User , action Action ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.play( id , guest , action )
+		return
+	}
 	err = hub.playIf( id , user , action , nil )
 	return
 }
@@ -555,6 +619,10 @@ func ( hub *Hub ) Play( id string , user *models.User , card_id string ) ( err e
 // it yet. The route checks the person was given reshuffles; this checks the
 // table's owner allows them here (an admin needs neither).
 func ( hub *Hub ) Reshuffle( id string , user *models.User , admin bool ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.Reshuffle( id , guest , outranks( user , admin ) )
+		return
+	}
 	err = hub.playIf( id , user , Action{ Kind: ActionReshuffle } , func( table *Table ) ( fn_err error ) {
 		if admin == false && table.AllowReshuffle == false { fn_err = ErrNotAllowedHere }
 		return
@@ -571,6 +639,10 @@ func ( hub *Hub ) Continue( id string , user *models.User ) ( err error ) {
 // player types can become markup. Someone signed in but not seated is
 // watching, and chats as a watcher under their own name.
 func ( hub *Hub ) Chat( id string , user *models.User , text string ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.Chat( id , guest , text )
+		return
+	}
 	if hub.Settings().TableChatOff {
 		err = ErrChatOff
 		return
@@ -617,6 +689,10 @@ func ( table *Table ) chatLineOf( user *models.User , moderator bool , seq int )
 // EditChat rewrites one of your own lines (anyone's, for a moderator),
 // marking it edited.
 func ( hub *Hub ) EditChat( id string , user *models.User , moderator bool , seq int , text string ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.EditChat( id , guest , outranks( user , moderator ) , seq , text )
+		return
+	}
 	if hub.Settings().TableChatOff {
 		err = ErrChatOff
 		return
@@ -638,6 +714,10 @@ func ( hub *Hub ) EditChat( id string , user *models.User , moderator bool , seq
 // DeleteChat takes one of your own lines (anyone's, for a moderator) away
 // for everyone.
 func ( hub *Hub ) DeleteChat( id string , user *models.User , moderator bool , seq int ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.DeleteChat( id , guest , outranks( user , moderator ) , seq )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		index , fn_err := table.chatLineOf( user , moderator , seq )
 		if fn_err != nil { return }
@@ -651,6 +731,10 @@ func ( hub *Hub ) DeleteChat( id string , user *models.User , moderator bool , s
 // signing in, under a name they typed. Their lines are marked as a guest's,
 // so a guest cannot pass for a player of the same name.
 func ( hub *Hub ) GuestChat( id string , name string , text string ) ( err error ) {
+	if there := hub.holder( id ); there != nil {
+		err = there.GuestChat( id , name , text )
+		return
+	}
 	if hub.Settings().TableChatOff {
 		err = ErrChatOff
 		return
@@ -720,6 +804,10 @@ func ( table *Table ) addRequest( user *models.User , seat int ) ( err error ) {
 // seat -- at any point, mid-hand included. The bot keeps playing until the
 // host answers.
 func ( hub *Hub ) RequestSeat( id string , user *models.User , seat int ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.RequestSeat( id , guest , seat )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		fn_err = table.addRequest( user , seat )
 		return
@@ -728,6 +816,10 @@ func ( hub *Hub ) RequestSeat( id string , user *models.User , seat int ) ( err 
 }
 
 func ( hub *Hub ) CancelRequest( id string , user *models.User ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.CancelRequest( id , guest )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		index := table.requestOf( user.ID )
 		if index < 0 {
@@ -745,6 +837,10 @@ func ( hub *Hub ) CancelRequest( id string , user *models.User ) ( err error ) {
 // pick up the bot's cards wherever the hand stands, and a bot move already
 // on its timer is dropped because the seat is no longer a bot's.
 func ( hub *Hub ) AnswerRequest( id string , caller *models.User , admin bool , requester_id uint64 , accept bool ) ( err error ) {
+	if there , guest := hub.away( id , caller ); there != nil {
+		err = there.AnswerRequest( id , guest , outranks( caller , admin ) , hub.toward( there , requester_id ) , accept )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if admin == false && table.HostID != caller.ID {
 			fn_err = ErrNotHost

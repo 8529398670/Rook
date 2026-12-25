@@ -156,6 +156,10 @@ func ( hub *Hub ) scheduleBot( table *Table ) {
 // table's owner allows them here (an admin needs neither) and that it is
 // their move. The search runs on a copy, after the table is unlocked.
 func ( hub *Hub ) Hint( id string , user *models.User , admin bool ) ( action Action , err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		action , err = there.Hint( id , guest , outranks( user , admin ) )
+		return
+	}
 	table := hub.table( id )
 	if table == nil {
 		err = ErrNoSuchTable

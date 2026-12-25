@@ -25,6 +25,10 @@ func ( table *Table ) canManage( user *models.User , admin bool ) ( result bool 
 // With a seat empty it goes back to the waiting room instead, where the host
 // deals once the table is full.
 func ( hub *Hub ) Restart( id string , user *models.User , admin bool ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.Restart( id , guest , outranks( user , admin ) )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if fn_err = table.mayManage( user , admin ); fn_err != nil { return }
 		seat := 0
@@ -52,6 +56,10 @@ func ( hub *Hub ) Restart( id string , user *models.User , admin bool ) ( err er
 // Delete removes the table for everyone. Anyone still looking at it is told
 // it is gone, the same way as when the last person leaves.
 func ( hub *Hub ) Delete( id string , user *models.User , admin bool ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.Delete( id , guest , outranks( user , admin ) )
+		return
+	}
 	table := hub.table( id )
 	if table == nil {
 		err = ErrNoSuchTable

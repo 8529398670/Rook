@@ -90,8 +90,10 @@ func ( hub *Hub ) syncArchive( table *Table ) {
 		// Only a finished game can be reopened. An abandoned one is gone
 		// for good, even if a move that was already waiting lands on the
 		// table after it was deleted.
-		if err := models.DeleteGame( hub.store , row.ID ); err != nil {
-			log.Printf( "[tables] could not remove archived game %s: %v" , row.ID , err )
+		for _ , keeper := range append( []*Hub{ hub } , hub.linkedHubs()... ) {
+			if err := models.DeleteGame( keeper.store , row.ID ); err != nil {
+				log.Printf( "[tables] could not remove archived game %s: %v" , row.ID , err )
+			}
 		}
 		delete( table.Archives , key )
 	}
@@ -141,6 +143,12 @@ func ( hub *Hub ) archive( table *Table , status string ) {
 		log.Printf( "[tables] could not archive a game from table %s: %v" , table.ID , err )
 		return
 	}
+	// Everyone who could see the table finds the game in their history.
+	for _ , there := range hub.linkedHubs() {
+		if copy_err := models.SaveGame( there.store , entry.ID , document ); copy_err != nil {
+			log.Printf( "[tables] could not copy archived game %s to a linked instance: %v" , entry.ID , copy_err )
+		}
+	}
 	if table.Archives == nil { table.Archives = map[ string ]ArchiveRef{} }
 	table.Archives[ gameKey( start ) ] = ArchiveRef{ ID: entry.ID , Finished: status == GameFinished }
 }
@@ -181,5 +189,18 @@ func ( hub *Hub ) DeleteGame( id string ) ( err error ) {
 		return
 	}
 	err = models.DeleteGame( hub.store , id )
+	return
+}
+
+// DeleteGameEverywhere is DeleteGame for the owner: the copies in linked
+// instances go too.
+func ( hub *Hub ) DeleteGameEverywhere( id string ) ( err error ) {
+	if err = hub.DeleteGame( id ); err != nil { return }
+	for _ , there := range hub.linkedHubs() {
+		if copy_err := there.DeleteGame( id ); copy_err != nil && copy_err != ErrNoSuchGame {
+			err = copy_err
+			return
+		}
+	}
 	return
 }

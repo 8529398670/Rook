@@ -36,8 +36,20 @@ type DMView struct {
 	Unread int `json:"unread"`
 }
 
-// ringUsers wakes every global stream the given people have open.
+// ringUsers wakes every global stream the given people have open, in their
+// own instance.
 func ( hub *Hub ) ringUsers( user_ids ...uint64 ) {
+	hub.ringHere( user_ids... )
+	for _ , there := range hub.linkedHubs() {
+		theirs := []uint64{}
+		for _ , user_id := range user_ids {
+			if home , account := hub.homeOf( user_id ); home == there { theirs = append( theirs , account ) }
+		}
+		there.ringHere( theirs... )
+	}
+}
+
+func ( hub *Hub ) ringHere( user_ids ...uint64 ) {
 	if len( user_ids ) == 0 { return }
 	wanted := map[ uint64 ]bool{}
 	for _ , user_id := range user_ids { wanted[ user_id ] = true }
@@ -53,15 +65,14 @@ func ( hub *Hub ) ringUsers( user_ids ...uint64 ) {
 }
 
 // dmPartner checks the person on the other end: a real, enabled account
-// that is not the sender.
+// that is not the sender, in this instance or a linked one.
 func ( hub *Hub ) dmPartner( user *models.User , other_id uint64 ) ( other *models.User , err error ) {
-	if other_id == user.ID {
-		err = ErrMessageSelf
-		return
-	}
-	other , get_err := models.GetUser( hub.store , other_id )
-	if get_err != nil || other == nil || other.Disabled() {
+	other = hub.Person( other_id )
+	switch {
+	case other == nil || other.Disabled():
 		other , err = nil , ErrNoSuchUser
+	case other.ID == user.ID:
+		other , err = nil , ErrMessageSelf
 	}
 	return
 }
@@ -101,7 +112,10 @@ func ( hub *Hub ) SendDM( user *models.User , other_id uint64 , text string ) ( 
 		err = ErrBadChat
 		return
 	}
-	if _ , err = hub.dmPartner( user , other_id ); err != nil { return }
+	other , err := hub.dmPartner( user , other_id )
+	if err != nil { return }
+	other_id = other.ID
+	defer hub.copyDM( user.ID , other_id )()
 	hub.global_mu.Lock()
 	conversation := hub.conversation( user.ID , other_id )
 	conversation.Seq++
@@ -122,7 +136,10 @@ func ( hub *Hub ) SendDM( user *models.User , other_id uint64 , text string ) ( 
 // OpenDM opens the tab for a conversation with other_id, starting one if
 // they have never talked.
 func ( hub *Hub ) OpenDM( user *models.User , other_id uint64 ) ( err error ) {
-	if _ , err = hub.dmPartner( user , other_id ); err != nil { return }
+	other , err := hub.dmPartner( user , other_id )
+	if err != nil { return }
+	other_id = other.ID
+	defer hub.copyDM( user.ID , other_id )()
 	hub.global_mu.Lock()
 	conversation := hub.conversation( user.ID , other_id )
 	conversation.Open[ user.ID ] = true
@@ -135,6 +152,7 @@ func ( hub *Hub ) OpenDM( user *models.User , other_id uint64 ) ( err error ) {
 // CloseDM closes this person's tab and counts everything in it as read. The
 // conversation stays: it opens again with the next message either way.
 func ( hub *Hub ) CloseDM( user *models.User , other_id uint64 ) ( err error ) {
+	defer hub.copyDM( user.ID , other_id )()
 	hub.global_mu.Lock()
 	conversation := hub.dms[ models.DMKey( user.ID , other_id ) ]
 	if conversation != nil {
@@ -150,6 +168,7 @@ func ( hub *Hub ) CloseDM( user *models.User , other_id uint64 ) ( err error ) {
 // ReadDM marks the conversation read up to seq, for every page the person
 // has open.
 func ( hub *Hub ) ReadDM( user *models.User , other_id uint64 , seq int ) ( err error ) {
+	defer hub.copyDM( user.ID , other_id )()
 	hub.global_mu.Lock()
 	conversation := hub.dms[ models.DMKey( user.ID , other_id ) ]
 	changed := false
@@ -169,6 +188,7 @@ func ( hub *Hub ) ReadDM( user *models.User , other_id uint64 , seq int ) ( err 
 // changeDM runs change on line seq of the conversation, which must be the
 // caller's own line, then saves and rings both people.
 func ( hub *Hub ) changeDM( user *models.User , other_id uint64 , seq int , change func( conversation *models.DMConversation , index int ) ) ( err error ) {
+	defer hub.copyDM( user.ID , other_id )()
 	hub.global_mu.Lock()
 	conversation := hub.dms[ models.DMKey( user.ID , other_id ) ]
 	index := -1
@@ -252,8 +272,8 @@ func ( hub *Hub ) dmViews( user_id uint64 , online map[ uint64 ]bool ) ( views [
 	hub.global_mu.Unlock()
 
 	for _ , entry := range opened {
-		other , err := models.GetUser( hub.store , entry.other )
-		if err != nil || other == nil || other.Disabled() { continue }
+		other := hub.Person( entry.other )
+		if other == nil || other.Disabled() { continue }
 		view := DMView{
 			UserID: other.ID , DisplayName: other.DisplayName , Icon: other.Icon , Color: other.Color ,
 			Online: online[ other.ID ] , Lines: entry.lines , Read: entry.read ,

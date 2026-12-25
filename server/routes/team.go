@@ -37,6 +37,13 @@ func ( handlers *Handlers ) listTeam( c fiber.Ctx , in *Page ) ( reply *listTeam
 		if user.Disabled() { continue }
 		members = append( members , teamMember{ ID: user.ID , DisplayName: user.DisplayName } )
 	}
+	// Rook: people of the instances this one plays with can be given a seat
+	// like anyone else (tables/linked.go).
+	if hub , hub_err := handlers.Hubs.For( handlers.store( c ).Scope() ); hub_err == nil {
+		for _ , user := range hub.LinkedPeople() {
+			members = append( members , teamMember{ ID: user.ID , DisplayName: user.DisplayName } )
+		}
+	}
 	reply = &listTeamReply{}
 	reply.Members , reply.Paged = cutPage( members , *in )
 	return

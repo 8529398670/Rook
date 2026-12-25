@@ -33,6 +33,11 @@ type Hub struct {
 	closed bool
 	done   chan struct{}
 
+	// The instances this one plays with (linked.go): number is this
+	// instance's own, linked the open Hubs of the others.
+	number uint64
+	linked atomic.Pointer[ []*Hub ]
+
 	// The global chat and who is online (see global.go), under their own
 	// lock so a busy chat never waits on the tables.
 	global_mu     sync.Mutex
@@ -49,7 +54,15 @@ type Hub struct {
 }
 
 func New( store *db.Store , conf *config.Holder ) ( hub *Hub , err error ) {
+	hub , err = newNumbered( store , conf , 0 )
+	return
+}
+
+// newNumbered is New for an instance with a number, which it needs before it
+// can be linked to others (linked.go).
+func newNumbered( store *db.Store , conf *config.Holder , number uint32 ) ( hub *Hub , err error ) {
 	hub = &Hub{
+		number: uint64( number ),
 		store:  store,
 		conf:   conf,
 		tables: map[ string ]*Table{},
@@ -306,7 +319,13 @@ func ( hub *Hub ) SetSettings( settings models.AppSettings ) ( err error ) {
 }
 
 // SetObserversSeeAll is the per-table version of the same switch.
+//
+// Only an admin at the table may (AdminAt), which the route checks.
 func ( hub *Hub ) SetObserversSeeAll( id string , see_all bool ) ( err error ) {
+	if there := hub.holder( id ); there != nil {
+		err = there.SetObserversSeeAll( id , see_all )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		table.ObserversSeeAll = see_all
 		return
@@ -319,6 +338,10 @@ func ( hub *Hub ) SetObserversSeeAll( id string , see_all bool ) ( err error ) {
 // table owner's setting: only its creator or host may change it; a nil user
 // is an admin, who may change any table's.
 func ( hub *Hub ) SetTrickPause( id string , user *models.User , ms int ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.SetTrickPause( id , guest , ms )
+		return
+	}
 	if models.ValidTrickPause( ms ) == false {
 		err = ErrBadTrickPause
 		return
@@ -345,6 +368,10 @@ type TablePowers struct {
 // SetTrickPause it is the owner's setting: only the table's creator or host
 // may change it; a nil user is an admin, who may change any table's.
 func ( hub *Hub ) SetTablePowers( id string , user *models.User , powers TablePowers ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.SetTablePowers( id , guest , powers )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if user != nil {
 			if fn_err = table.mayManage( user , false ); fn_err != nil { return }
@@ -376,9 +403,18 @@ func SplitShareCode( shared string ) ( iid string , code string ) {
 	return
 }
 
-// ByCode finds the table a join or watch link points at. The code may carry
-// an instance id (ShareCode); one naming another instance matches nothing.
+// ByCode finds the table a join or watch link points at, here or in a linked
+// instance. The code may carry an instance id (ShareCode); one naming any
+// other instance matches nothing.
 func ( hub *Hub ) ByCode( shared string , watch bool ) ( id string , err error ) {
+	if id , err = hub.byCodeHere( shared , watch ); err == nil { return }
+	for _ , there := range hub.linkedHubs() {
+		if id , err = there.byCodeHere( shared , watch ); err == nil { return }
+	}
+	return
+}
+
+func ( hub *Hub ) byCodeHere( shared string , watch bool ) ( id string , err error ) {
 	err = ErrNoSuchLink
 	iid , code := SplitShareCode( shared )
 	if code == "" || ( iid != "" && iid != hub.store.Scope() ) { return }
@@ -402,6 +438,16 @@ func ( hub *Hub ) ByCode( shared string , watch bool ) ( id string , err error )
 // bot's seat. Otherwise it just opens the table, to watch.
 func ( hub *Hub ) Join( code string , user *models.User ) ( id string , err error ) {
 	if id , err = hub.ByCode( code , false ); err != nil { return }
+	err = hub.takeSeat( id , user )
+	return
+}
+
+// takeSeat is Join once the table is known.
+func ( hub *Hub ) takeSeat( id string , user *models.User ) ( err error ) {
+	if there , guest := hub.away( id , user ); there != nil {
+		err = there.takeSeat( id , guest )
+		return
+	}
 	err = hub.mutate( id , func( table *Table ) ( fn_err error ) {
 		if table.seatOf( user.ID ) >= 0 || table.requestOf( user.ID ) >= 0 {
 			fn_err = errStale // already seated or already asking: nothing to change
@@ -434,6 +480,10 @@ func ( hub *Hub ) Join( code string , user *models.User ) ( id string , err erro
 
 // IsSeated reports whether user_id has a seat at table id.
 func ( hub *Hub ) IsSeated( id string , user_id uint64 ) ( result bool ) {
+	if there := hub.holder( id ); there != nil {
+		result = there.IsSeated( id , hub.toward( there , user_id ) )
+		return
+	}
 	table := hub.table( id )
 	if table == nil { return }
 	table.mu.Lock()
@@ -445,6 +495,10 @@ func ( hub *Hub ) IsSeated( id string , user_id uint64 ) ( result bool ) {
 // MayRewind reports whether user_id, a player and not an admin, may use the
 // move history at table id: they sit there and its owner allows undo.
 func ( hub *Hub ) MayRewind( id string , user_id uint64 ) ( result bool ) {
+	if there := hub.holder( id ); there != nil {
+		result = there.MayRewind( id , hub.toward( there , user_id ) )
+		return
+	}
 	table := hub.table( id )
 	if table == nil { return }
 	table.mu.Lock()
@@ -458,6 +512,11 @@ func ( hub *Hub ) MayRewind( id string , user_id uint64 ) ( result bool ) {
 // online list.
 func ( hub *Hub ) RefreshUser( user *models.User ) {
 	hub.notifyGlobal()
+	hub.refreshHere( user )
+	for _ , there := range hub.linkedHubs() { there.refreshHere( hub.guest( there , user ) ) }
+}
+
+func ( hub *Hub ) refreshHere( user *models.User ) {
 	hub.mu.RLock()
 	ids := []string{}
 	for id , table := range hub.tables {
@@ -487,6 +546,11 @@ func ( hub *Hub ) RefreshUser( user *models.User ) {
 // over a seat is dropped. A table left with nobody but computer players goes,
 // as when the last person leaves.
 func ( hub *Hub ) ForgetUser( user_id uint64 ) {
+	hub.forgetHere( user_id )
+	for _ , there := range hub.linkedHubs() { there.forgetHere( hub.toward( there , user_id ) ) }
+}
+
+func ( hub *Hub ) forgetHere( user_id uint64 ) {
 	hub.forgetDMs( user_id )
 	hub.mu.RLock()
 	ids := []string{}

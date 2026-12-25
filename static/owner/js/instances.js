@@ -70,12 +70,14 @@ const Instances = {
     const used = listing.legacy_used_30d || 0;
     Dom.text( Dom.get( "legacy-used" ) , used === 0 ? I18n.get( "instances.legacy_used_none" ) : I18n.get( "instances.legacy_used" ).replace( "{count}" , String( used ) ) );
 
+    this.all = listing.instances;
     const body = Dom.get( "instances-table" ).querySelector( "tbody" );
     Dom.swap( body , ...listing.instances.map( ( instance ) => Dom.el( "tr" , { attrs: { "data-key": "instance-" + instance.iid } , children: [
       Dom.el( "td" , { children: [
         Dom.el( "div" , { text: instance.name } ),
         Dom.el( "div" , { class: "small text-body-secondary font-monospace" , text: instance.iid } ),
-      ] } ),
+        this.playsWithLine( instance ),
+      ].filter( Boolean ) } ),
       Dom.el( "td" , { children: [ this.status( instance ) ] } ),
       Dom.el( "td" , { text: instance.accounts === null ? "" : String( instance.accounts ) } ),
       Dom.el( "td" , { class: "text-nowrap" , text: bytes.has( instance.iid ) ? Dom.size( bytes.get( instance.iid ) ) : "" } ),
@@ -84,6 +86,41 @@ const Instances = {
     ] } ) ) );
     if ( listing.instances.length === 0 ) Pager.empty( Dom.get( "instances-table" ) );
     Pager.label( "instances-table" );
+  },
+
+  // The other instances in this one's play group.
+  playsWith( instance ) {
+    if ( !instance.play_group ) return [];
+    return this.all.filter( ( other ) => other.iid !== instance.iid && other.play_group === instance.play_group );
+  },
+
+  playsWithLine( instance ) {
+    const others = this.playsWith( instance );
+    if ( others.length === 0 ) return null;
+    return Dom.el( "div" , { class: "small" , text: I18n.get( "instances.plays_with_line" ).replace( "{names}" , () => others.map( ( other ) => other.name ).join( ", " ) ) } );
+  },
+
+  // Ticked instances and this one become one group, so ticking one that
+  // already plays with others brings only that one over.
+  async onPlaysWith( instance ) {
+    const others = this.all.filter( ( other ) => other.iid !== instance.iid && other.status !== "purged" );
+    if ( others.length === 0 ) {
+      Dom.toast( I18n.get( "instances.plays_with_none" ) );
+      return;
+    }
+    const saved = await Dom.form( {
+      title: I18n.get( "instances.plays_with_heading" ).replace( "{name}" , () => instance.name ),
+      fields: [ {
+        name: "iids",
+        label: I18n.get( "instances.plays_with_label" ),
+        type: "checks",
+        options: others.map( ( other ) => ( { value: other.iid , label: other.name } ) ),
+        value: this.playsWith( instance ).map( ( other ) => other.iid ),
+        help: I18n.get( "instances.plays_with_help" ),
+      } ],
+      save: ( values ) => Api.setPlaysWith( instance.iid , values.iids ),
+    } );
+    if ( saved ) await this.refresh();
   },
 
   status( instance ) {
@@ -108,6 +145,7 @@ const Instances = {
     return [
       active ? this.button( "instances.enter_button" , () => this.handOff( Api.enterInstance( instance.iid ) ) ) : null,
       active ? this.button( "instances.admins_button" , () => this.onAdmins( instance ) ) : null,
+      active ? this.button( "instances.plays_with_button" , () => this.onPlaysWith( instance ) ) : null,
       this.button( "instances.rename_button" , () => this.onRename( instance ) ),
       this.button( "instances.limits_button" , () => this.onLimits( instance ) ),
       this.button( "instances.sign_in_button" , () => this.onOverrides( instance ) ),

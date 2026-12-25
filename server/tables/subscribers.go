@@ -25,6 +25,9 @@ type Subscriber struct {
 	// (Hub.WatchGlobal).
 	Quiet  bool
 	Notify chan struct{}
+	// table is what a table's stream is on, so it can be closed even once
+	// the table can no longer be reached from where it was opened.
+	table *Table
 }
 
 func newSubscriber( user_id uint64 , admin bool ) ( subscriber *Subscriber ) {
@@ -42,12 +45,17 @@ func ( subscriber *Subscriber ) ring() {
 // SubscribeTable opens a stream on a table. Opening it is also how an invited
 // player "arrives": the seat stops showing as held for them.
 func ( hub *Hub ) SubscribeTable( id string , user_id uint64 , admin bool ) ( subscriber *Subscriber , err error ) {
+	if there := hub.holder( id ); there != nil {
+		subscriber , err = there.SubscribeTable( id , hub.toward( there , user_id ) , admin )
+		return
+	}
 	table := hub.table( id )
 	if table == nil {
 		err = ErrNoSuchTable
 		return
 	}
 	subscriber = newSubscriber( user_id , admin )
+	subscriber.table = table
 
 	table.mu.Lock()
 	table.subscribers[ subscriber ] = struct{}{}
@@ -79,7 +87,7 @@ func ( hub *Hub ) SubscribeTable( id string , user_id uint64 , admin bool ) ( su
 // for a routine reconnect. Only once that has passed are the others rung, so
 // their screens show the seat as away if it really is.
 func ( hub *Hub ) UnsubscribeTable( id string , subscriber *Subscriber ) {
-	table := hub.table( id )
+	table := subscriber.table
 	if table == nil { return }
 	table.mu.Lock()
 	delete( table.subscribers , subscriber )
@@ -112,7 +120,13 @@ func ( hub *Hub ) UnsubscribeLobby( subscriber *Subscriber ) {
 	hub.mu.Unlock()
 }
 
+// notifyLobby wakes every lobby that lists this Hub's tables.
 func ( hub *Hub ) notifyLobby() {
+	hub.ringLobbyHere()
+	for _ , there := range hub.linkedHubs() { there.ringLobbyHere() }
+}
+
+func ( hub *Hub ) ringLobbyHere() {
 	hub.mu.RLock()
 	defer hub.mu.RUnlock()
 	for subscriber := range hub.lobby {

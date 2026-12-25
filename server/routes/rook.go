@@ -22,7 +22,8 @@ import (
 
 // hub is the card room of the instance this request is bound to. Every game
 // route reads its tables, chat and players only through this, so one
-// instance's games are never seen from another (spec INST-7).
+// instance's games are never seen from another (spec INST-7) unless the owner
+// lets the two play together; the Hub then reaches them (tables/linked.go).
 func ( handlers *Handlers ) hub( c fiber.Ctx ) ( hub *tables.Hub ) {
 	hub , err := handlers.Hubs.For( handlers.store( c ).Scope() )
 	if err != nil {
@@ -91,9 +92,9 @@ func conflict( c fiber.Ctx , message string , extra fiber.Map ) ( err error ) {
 // and belongs to the instance the old database moved into, or, with no such
 // instance, to the server's only one.
 //
-// A signed-in request is already bound to its session's instance: a link to
-// another instance then answers as a link that does not exist, and the
-// session is never moved. A signed-out one (watching, or signing up from a
+// A signed-in request is already bound to its session's instance, and the
+// session is never moved. A link to an instance it plays with works from
+// there; one to any other answers as a link that does not exist. A signed-out one (watching, or signing up from a
 // join link) is bound here before anything is read.
 func ( handlers *Handlers ) bindTableCode( c fiber.Ctx , shared string ) ( err error ) {
 	iid , _ := tables.SplitShareCode( shared )
@@ -105,7 +106,7 @@ func ( handlers *Handlers ) bindTableCode( c fiber.Ctx , shared string ) ( err e
 		}
 	}
 	if bound := security.BoundStore( c ); bound != nil {
-		if iid != bound.Scope() { err = tables.ErrNoSuchLink }
+		if iid != bound.Scope() && handlers.Hubs.Linked( bound.Scope() , iid ) == false { err = tables.ErrNoSuchLink }
 		return
 	}
 	if iid == "" {

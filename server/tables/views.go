@@ -182,6 +182,12 @@ func ( table *Table ) seatInfo() ( seats [4]SeatInfo ) {
 }
 
 func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view TableView , err error ) {
+	if there , guest := hub.away( id , viewer.User ); there != nil {
+		viewer.User , viewer.Admin = guest , outranks( viewer.User , viewer.Admin )
+		view , err = there.View( id , viewer , options )
+		hub.viewFrom( there , &view )
+		return
+	}
 	table := hub.table( id )
 	if table == nil {
 		err = ErrNoSuchTable
@@ -302,15 +308,22 @@ func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view
 }
 
 // List is the lobby: your own tables first, then ones with an open seat, then
-// the rest, newest activity first within each group.
+// the rest, newest activity first within each group. The tables of linked
+// instances are among them.
 func ( hub *Hub ) List( user *models.User ) ( summaries []Summary ) {
-	hub.mu.RLock()
-	tables := make( []*Table , 0 , len( hub.tables ) )
-	for _ , table := range hub.tables {
-		tables = append( tables , table )
+	summaries = hub.summariesHere( user )
+	for _ , there := range hub.linkedHubs() {
+		for _ , summary := range there.summariesHere( hub.guest( there , user ) ) {
+			hub.seatsFrom( there , &summary.Seats )
+			summaries = append( summaries , summary )
+		}
 	}
-	hub.mu.RUnlock()
+	sortSummaries( summaries )
+	return
+}
 
+func ( hub *Hub ) summariesHere( user *models.User ) ( summaries []Summary ) {
+	tables := hub.allTables()
 	summaries = make( []Summary , 0 , len( tables ) )
 	for _ , table := range tables {
 		table.mu.Lock()
@@ -331,7 +344,10 @@ func ( hub *Hub ) List( user *models.User ) ( summaries []Summary ) {
 		table.mu.Unlock()
 		summaries = append( summaries , summary )
 	}
+	return
+}
 
+func sortSummaries( summaries []Summary ) {
 	group := func( summary Summary ) ( result int ) {
 		switch {
 		case summary.You >= 0:
@@ -349,5 +365,4 @@ func ( hub *Hub ) List( user *models.User ) ( summaries []Summary ) {
 		}
 		return summaries[ i ].UpdatedAt.After( summaries[ j ].UpdatedAt )
 	} )
-	return
 }

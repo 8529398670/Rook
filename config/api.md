@@ -3973,6 +3973,7 @@ Player presence
 | POST | [`/api/owner/instances/{iid}/enter`](#post-apiownerinstancesiidenter) | Go into an instance as its owner | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/export`](#post-apiownerinstancesiidexport) | Download one instance | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/limits`](#post-apiownerinstancesiidlimits) | Set an instance's limits | browser session only, the owner |
+| POST | [`/api/owner/instances/{iid}/plays-with`](#post-apiownerinstancesiidplays-with) | Choose who an instance plays with | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/rename`](#post-apiownerinstancesiidrename) | Rename an instance | browser session or API key, admins |
 | POST | [`/api/owner/instances/{iid}/restore`](#post-apiownerinstancesiidrestore) | Bring an archived instance back | browser session only, the owner |
 | POST | [`/api/owner/instances/{iid}/users/{user_id}/move`](#post-apiownerinstancesiidusersuser_idmove) | Move an account to another instance | browser session or API key, admins |
@@ -4271,6 +4272,37 @@ Set an instance's limits
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### POST /api/owner/instances/{iid}/plays-with
+
+Choose who an instance plays with
+
+Makes this instance and the ones listed one group, whose players share the lobby, tables, chat, direct messages and online list without being told they are in different instances. The list is the whole group: one listed that was in another group moves to this one, and any left out of the old group stay together without this one. Players who no longer play together lose their seats at each other's tables at once. Accounts and settings are never shared.
+
+|  |  |
+|---|---|
+| Who may call | browser session only, the owner |
+| Errors | 400, 403, 404, 409, 410, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `iid` | path | string | yes |  | The instance's id. |
+
+**Request body**
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `iids` | array of string | yes |  | The other instances it plays with, all of them. Empty: it plays on its own. |
+
+**Reply 200**: Success
+
+| Field | Type | Required | Limits | Description |
+|---|---|---|---|---|
+| `ok` | boolean | yes |  |  |
+| `plays_with` | array of string | yes |  | The other instances it now plays with. |
 
 ### POST /api/owner/instances/{iid}/rename
 
@@ -5754,6 +5786,8 @@ The shapes the routes above refer to by name.
 | `limits.requests_per_minute` | integer | yes | at least 0 | Requests per minute. 0 uses the server's default. |
 | `limits.storage_bytes` | integer | yes | at least 0 | File bytes allowed. 0 uses the server's default. |
 | `name` | string | yes |  |  |
+| `number` | integer | no |  | A small number of the instance's own, never reused. |
+| `play_group` | string | no |  | The same for every instance whose players see and play with each other. Absent when it plays on its own. |
 | `status` | string | yes |  |  |
 
 ### InviteLink

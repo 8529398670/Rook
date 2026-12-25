@@ -60,13 +60,17 @@ func ( hub *Hub ) Invite( inviter *models.User , admin bool , invitee_id uint64 
 		err = ErrBadAction
 		return
 	}
-	if invitee_id == inviter.ID {
-		err = ErrInviteSelf
+	if there , guest := hub.away( table_id , inviter ); there != nil {
+		id , err = there.Invite( guest , outranks( inviter , admin ) , hub.toward( there , invitee_id ) , as , table_id , name )
 		return
 	}
-	invitee , get_err := models.GetUser( hub.store , invitee_id )
-	if get_err != nil || invitee == nil || invitee.Disabled() {
+	invitee := hub.Person( invitee_id )
+	if invitee == nil || invitee.Disabled() {
 		err = ErrNoSuchUser
+		return
+	}
+	if invitee.ID == inviter.ID {
+		err = ErrInviteSelf
 		return
 	}
 
@@ -116,16 +120,22 @@ func ( hub *Hub ) Invite( inviter *models.User , admin bool , invitee_id uint64 
 	return
 }
 
-// invitesFor is every seat held for user_id by someone at the table.
+// invitesFor is every seat held for user_id by someone at the table, here or
+// in a linked instance.
 func ( hub *Hub ) invitesFor( user_id uint64 ) ( invites []InviteView ) {
-	invites = []InviteView{}
-	hub.mu.RLock()
-	tables := make( []*Table , 0 , len( hub.tables ) )
-	for _ , table := range hub.tables {
-		tables = append( tables , table )
+	invites = hub.invitesHere( user_id )
+	for _ , there := range hub.linkedHubs() {
+		for _ , invite := range there.invitesHere( hub.toward( there , user_id ) ) {
+			invite.FromID = there.toward( hub , invite.FromID )
+			invites = append( invites , invite )
+		}
 	}
-	hub.mu.RUnlock()
-	for _ , table := range tables {
+	return
+}
+
+func ( hub *Hub ) invitesHere( user_id uint64 ) ( invites []InviteView ) {
+	invites = []InviteView{}
+	for _ , table := range hub.allTables() {
 		table.mu.Lock()
 		for index , seat := range table.Seats {
 			if seat.Kind != KindHuman || seat.UserID != user_id || seat.Pending == false || seat.InvitedBy == 0 { continue }
