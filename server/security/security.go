@@ -575,18 +575,17 @@ func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor ) {
 		if decrypt_err != nil { return }
 	}
 
-	scope , ok := ScopeOf( credential )
-	if ok == false { return }
-	store , give_back , open_err := guard.open( scope )
+	found , open_err := guard.findSession( credential )
 	if open_err != nil {
 		noteOffline( c , open_err )
 		return
 	}
-	session , user := models.LoadSession( store , credential )
+	scope , store , session , user := found.scope , found.store , found.session , found.user
 	if user == nil {
-		give_back()
+		found.release()
 		return
 	}
+	credential = found.credential
 	if scope == "" {
 		scope = guard.legacyScope()
 		guard.NoteLegacy( "session" , credential )
@@ -595,7 +594,7 @@ func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor ) {
 		// (rook_cookie.go).
 		credential , two_part = scope + "." + credential , true
 	}
-	guard.bind( c , scope , store , give_back )
+	guard.bind( c , scope , store , found.release )
 
 	// The browser drops the cookie at its own expiry, so extending only the
 	// record would still sign this person out when that arrived.
@@ -603,8 +602,8 @@ func ( guard *Guard ) resolveSession( c fiber.Ctx ) ( actor *Actor ) {
 	switch {
 	case legacy_cookie:
 		guard.upgradeRookLegacyCookie( c , credential , session )
-	case two_part:
-		guard.scopeRookSessionCookie( c , credential , session )
+	case two_part || found.moved:
+		guard.reissueSessionCookie( c , credential , session )
 	case extended:
 		guard.writeSessionCookie( c , raw , time.Until( session.ExpiresAt ) )
 	}
@@ -622,23 +621,24 @@ func ( guard *Guard ) LoadCookieSession( raw string ) ( store *db.Store , sessio
 	release = func() {}
 	credential , decrypt_err := guard.DecryptCookie( raw )
 	if decrypt_err != nil { return }
-	scope , ok := ScopeOf( credential )
-	if ok == false { return }
-	opened , give_back , open_err := guard.open( scope )
+	found , open_err := guard.findSession( credential )
 	if open_err != nil { return }
-	session , user = models.LoadSession( opened , credential )
-	store , release = opened , give_back
+	store , session , user , credential , release = found.store , found.session , found.user , found.credential , found.release
 	return
 }
 
 // StillSignedIn is whether the session a stored cookie value names is still
 // good: for a stream, which middleware checks only when it connects. It does
 // not count as activity: an open page re-checking is not the person being
-// there.
+// there. A stream belongs to the instance it connected to, so one whose
+// account has moved since ends, and the page connects again in the new one.
 func ( guard *Guard ) StillSignedIn( raw string ) ( ok bool ) {
-	_ , session , user , _ , release := guard.LoadCookieSession( raw )
-	defer release()
-	ok = session != nil && user != nil && user.Disabled() == false
+	credential , err := guard.DecryptCookie( raw )
+	if err != nil { return }
+	found , open_err := guard.findSession( credential )
+	if open_err != nil { return }
+	defer found.release()
+	ok = found.user != nil && found.moved == false && found.user.Disabled() == false
 	return
 }
 

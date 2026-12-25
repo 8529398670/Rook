@@ -109,7 +109,8 @@ func moveRoomTx( tx *db.Tx , account TransferAccount , max_accounts int ) ( err 
 
 // createMovedUserTx makes the receiving account of a move from the source's
 // manifest entry (INST-43): its display name, role, expiry and username.
-// Nothing else is copied (AUTH-81): no password, sessions, keys or links.
+// Nothing else is copied here (AUTH-81): no password, keys or links. Its
+// sessions follow once the move has committed (session_move.go).
 func createMovedUserTx( tx *db.Tx , account TransferAccount , max_accounts int ) ( user *User , err error ) {
 	if err = moveRoomTx( tx , account , max_accounts ); err != nil { return }
 	if user , err = createUserTx( tx , account.DisplayName , account.Role ); err != nil { return }

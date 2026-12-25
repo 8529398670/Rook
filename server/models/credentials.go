@@ -115,7 +115,7 @@ func revokeAllCredentials( store *db.Store , user_id uint64 , allow_owner bool ,
 // add one, decide whether it should go with the account (delete it in this
 // transaction) or outlive it (render a missing user as "#<id>").
 func DeleteUser( store *db.Store , user_id uint64 , actor_id uint64 ) ( removed Revoked , err error ) {
-	removed , err = deleteUser( store , user_id , actor_id , false )
+	removed , err = deleteUser( store , user_id , actor_id , false , nil )
 	return
 }
 
@@ -123,11 +123,13 @@ func DeleteUser( store *db.Store , user_id uint64 , actor_id uint64 ) ( removed 
 // instance (AUTH-89): first, in the same transaction, every part's Left
 // removes what the move carried.
 func DeleteMovedUser( store *db.Store , user_id uint64 , actor_id uint64 ) ( removed Revoked , err error ) {
-	removed , err = deleteUser( store , user_id , actor_id , true )
+	removed , err = deleteUser( store , user_id , actor_id , true , nil )
 	return
 }
 
-func deleteUser( store *db.Store , user_id uint64 , actor_id uint64 , moved bool ) ( removed Revoked , err error ) {
+// deleteUser does both. ended, when there is one, is given the sessions the
+// account held, once they are deleted, in the same transaction.
+func deleteUser( store *db.Store , user_id uint64 , actor_id uint64 , moved bool , ended func( tx *db.Tx , sessions []*Session ) error ) ( removed Revoked , err error ) {
 	err = store.Write( func( tx *db.Tx ) ( tx_err error ) {
 		target := &User{}
 		if tx_err = tx.Get( db.BucketUsers , encryption.Uint64ToBytes( user_id ) , target ); tx_err != nil { return }
@@ -149,7 +151,21 @@ func deleteUser( store *db.Store , user_id uint64 , actor_id uint64 , moved bool
 			}
 		}
 
+		held := []*Session{}
+		if ended != nil {
+			tx_err = tx.ForEach( db.BucketSessions , func() any { return &Session{} } , func( key []byte , item any ) bool {
+				if session := item.( *Session ); session.UserID == user_id {
+					session.ID = string( key )
+					held = append( held , session )
+				}
+				return true
+			} )
+			if tx_err != nil { return }
+		}
 		if removed.Sessions , tx_err = destroySessionsForUser( tx , user_id ); tx_err != nil { return }
+		if ended != nil {
+			if tx_err = ended( tx , held ); tx_err != nil { return }
+		}
 		if removed.LoginLinks , tx_err = deleteLoginTokensForUser( tx , user_id ); tx_err != nil { return }
 		if tx_err = deleteViewLinksForUserTx( tx , user_id ); tx_err != nil { return }
 		if tx_err = deleteMirrorsForUserTx( tx , user_id ); tx_err != nil { return }

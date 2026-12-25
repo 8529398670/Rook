@@ -61,7 +61,8 @@ func instanceStateRefusal( instance instances.Instance ) ( err error ) {
 //         "container, in one step: the export and import of an account's data, inside the server, with no size "
 //         "cap. Records get new ids, names clash by on_name_clash, files are sealed again under the target's keys. "
 //         "Without into_user_id the move creates the receiving account; unless keep_source, the source account "
-//         "is deleted once the move has committed. 404 for an instance or account that is not there; 400 when "
+//         "is deleted once the move has committed, and browsers signed in to it stay signed in, to the "
+//         "account the move made. 404 for an instance or account that is not there; 400 when "
 //         "to_iid is iid; 503 instance_offline, 410 instance_purged or 409 for an archived instance; 409 "
 //         "owner_seat for an owner seat, 409 for a service account, 409 instance_full past the target's "
 //         "max_accounts, 409 for a username the target already has; 413 instance_quota past its storage. "
@@ -136,8 +137,21 @@ func ( handlers *Handlers ) moveAccount( c fiber.Ctx , in *moveAccountRequest ) 
 
 	// The source goes after the commit, in a transaction of its own
 	// (INST-45). If that fails the move still stands, and says so.
+	carried := []string{}
 	if in.KeepSource == false {
-		if _ , delete_err := models.DeleteMovedUser( from , in.UserID , 0 ); delete_err != nil {
+		// An account the move made keeps its browsers signed in. One merged
+		// into is another account, which the source's browsers never signed
+		// in to. Failing here costs a sign-in, not the move.
+		if report.Created {
+			var carry_err error
+			if carried , carry_err = models.CarrySessions( from , in.UserID , to , report.UserID ); carry_err != nil {
+				handlers.auditIn( c , in.ToIID , logs.KindAdmin , "moved account's sign-ins not carried" , fiber.Map{ "user_id": report.UserID , "error": carry_err.Error() } )
+			}
+		}
+		if _ , delete_err := models.DeleteMovedUserTo( from , in.UserID , 0 , in.ToIID , carried ); delete_err != nil {
+			// Still signed in at the source, so not in both.
+			if report.Created { models.RevokeOtherSessions( to , report.UserID , "" ) }
+			carried = nil
 			handlers.auditIn( c , in.IID , logs.KindAdmin , "moved account not deleted" , fiber.Map{ "user_id": in.UserID , "error": delete_err.Error() } )
 		} else {
 			reply.SourceDeleted = true
@@ -147,6 +161,7 @@ func ( handlers *Handlers ) moveAccount( c fiber.Ctx , in *moveAccountRequest ) 
 	handlers.audit( c , logs.KindAdmin , "account moved" , fiber.Map{
 		"from_iid": in.IID , "to_iid": in.ToIID , "from_user_id": in.UserID , "to_user_id": report.UserID ,
 		"created": report.Created , "source_deleted": reply.SourceDeleted , "on_name_clash": options.OnNameClash ,
+		"sessions_carried": len( carried ) ,
 	} )
 	return
 }

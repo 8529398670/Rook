@@ -53,14 +53,3 @@ func ( guard *Guard ) upgradeRookLegacyCookie( c fiber.Ctx , credential string ,
 		SameSite: "Strict",
 	} )
 }
-
-// scopeRookSessionCookie writes the cookie again for a two-part session
-// credential, now scoped. The cookie's name does not change, so nothing is
-// removed.
-func ( guard *Guard ) scopeRookSessionCookie( c fiber.Ctx , credential string , session *models.Session ) {
-	lifetime := time.Until( session.ExpiresAt )
-	if lifetime <= 0 { return }
-	sealed , err := encryption.ChaChaEncryptString( encryption.SubKey( guard.cfg().SecretKey , encryption.PurposeCookie ) , credential )
-	if err != nil { return }
-	guard.writeSessionCookie( c , sealed , lifetime )
-}

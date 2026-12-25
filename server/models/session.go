@@ -45,6 +45,10 @@ type Session struct {
 	// sign-in. Such a session is the account seen read-only: its role is
 	// capped at viewer, and it ends with the link (see view_link.go).
 	ViewLinkID string `json:"view_link_id,omitempty"`
+	// MovedTo is set on a forward, what a session leaves behind when its
+	// account moves to another instance: the scope it went to. A forward has
+	// no account and signs nobody in here (see session_move.go).
+	MovedTo string `json:"moved_to,omitempty"`
 	// ID is the record's key, filled in when a session is read. It is not
 	// stored, since the key already says it, and is no use without the secret.
 	ID string `json:"-"`
@@ -144,7 +148,7 @@ func LoadSession( store *db.Store , credential string ) ( session *Session , use
 	if ok == false { return }
 
 	found := &Session{}
-	if err := store.Get( db.BucketSessions , []byte( session_id ) , found ); err != nil { return }
+	if err := store.Get( db.BucketSessions , []byte( session_id ) , found ); err != nil || found.MovedTo != "" { return }
 
 	if encryption.ConstantTimeEqual( found.SecretHash , encryption.Sha256Hex( secret ) ) == false { return }
 	if time.Now().UTC().After( found.ExpiresAt ) {
