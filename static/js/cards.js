@@ -203,7 +203,7 @@ const Cards = {
       Dom.svg( "rect" , { x: 1.5 , y: 1.5 , width: 247 , height: 347 , rx: 16 , fill: "#ffffff" , stroke: Cards.back.edge , "stroke-width": 3 } ),
       Dom.svg( "rect" , { x: 17 , y: 17 , width: 216 , height: 316 , rx: 12 , fill: "url(#back-pattern)" } ),
       this.scan( "backcrow" , { ink: "#101c1f" } , 22 , 30 ),
-      this.scan( "backlogo" , { ink: "#111111" , gold: "#f5b70f" , white: "#ffffff" } , 14 , 102 ),
+      this.scan( "backlogo" , { ink: "#111111" , gold: "#f5b70f" , white: "#ffffff" } , 14 , 100 ),
     ] );
   },
 

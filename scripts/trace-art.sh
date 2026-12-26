@@ -84,17 +84,18 @@ magick "$IMAGES/cards/CardBack.PNG" -background white -flatten -crop 80x76+22+30
   "$WORK/backcrow_ink.pbm"
 trace backcrow_ink 12 1
 
-# The card back's logo (112x56 from 14,102): a black outline, a gold ring
+# The card back's logo (112x58 from 14,100): a black outline, a gold ring
 # and white letters. Each layer is the union of itself and everything inside
 # it, so they nest cleanly. The crow's feet above it and the (R) are painted
-# out.
-magick "$IMAGES/cards/CardBack.PNG" -background white -flatten -crop 112x56+14+102 +repage \
+# out; the feet stop just short of the first O's outline, so that box must
+# not reach any lower.
+magick "$IMAGES/cards/CardBack.PNG" -background white -flatten -crop 112x58+14+100 +repage \
   -filter Lanczos -resize 800% -blur 0x1.5 "$WORK/backlogo.png"
 magick "$WORK/backlogo.png" -colorspace gray -threshold 80% -negate "$WORK/backlogo_white.pbm"
 magick "$WORK/backlogo.png" -channel R -separate -threshold 55% -negate "$WORK/backlogo_gold.pbm"
 magick "$WORK/backlogo.png" \( -clone 0 -channel R -separate -threshold 55% \) \
   \( -clone 0 -colorspace gray -threshold 30% -negate \) -delete 0 -compose lighten -composite \
-  -morphology Close Disk:3 -negate -fill white -draw "rectangle 150,0 420,55" -draw "rectangle 830,0 896,90" \
+  -morphology Close Disk:3 -negate -fill white -draw "rectangle 150,0 477,51" -draw "rectangle 477,0 500,41" -draw "rectangle 500,0 640,8" -draw "rectangle 830,0 896,106" \
   "$WORK/backlogo_ink.pbm"
 for layer in ink gold white; do trace "backlogo_$layer" 20 1; done
 

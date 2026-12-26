@@ -32,6 +32,10 @@ const Table = {
   // in localStorage (wrapped, like the chat dock: blocked storage means off).
   playerScoresKey: "rook.player_scores",
   playerScores: null,
+  // How many trump have been played, beside the trump color in the bar. On
+  // until switched off, on this device.
+  trumpCountKey: "rook.trump_count",
+  trumpCount: null,
   ledGlowKey: "rook.led_glow",
   ledGlow: null,
   winGlowKey: "rook.win_glow",
@@ -180,6 +184,10 @@ const Table = {
       toggle.checked = Table.showPlayerScores();
       toggle.addEventListener( "change" , function () { Table.setPlayerScores( toggle.checked ); } );
     } );
+    Dom.all( "[data-trump-count-toggle]" ).forEach( function ( toggle ) {
+      toggle.checked = Table.showTrumpCount();
+      toggle.addEventListener( "change" , function () { Table.setTrumpCount( toggle.checked ); } );
+    } );
     Dom.all( "[data-led-glow-toggle]" ).forEach( function ( toggle ) {
       toggle.checked = Table.showLedGlow();
       toggle.addEventListener( "change" , function () { Table.setLedGlow( toggle.checked ); } );
@@ -265,6 +273,28 @@ const Table = {
       // Storage refused: the choice still applies for this page view.
     }
     Dom.all( "[data-player-scores-toggle]" ).forEach( function ( toggle ) { toggle.checked = on; } );
+    if ( this.view ) this.renderBar( this.view );
+  },
+
+  showTrumpCount() {
+    if ( this.trumpCount === null ) {
+      try {
+        this.trumpCount = window.localStorage.getItem( this.trumpCountKey ) !== "off";
+      } catch ( error ) {
+        this.trumpCount = true;
+      }
+    }
+    return this.trumpCount;
+  },
+
+  setTrumpCount( on ) {
+    this.trumpCount = on;
+    try {
+      window.localStorage.setItem( this.trumpCountKey , on ? "on" : "off" );
+    } catch ( error ) {
+      // Storage refused: the choice still applies for this page view.
+    }
+    Dom.all( "[data-trump-count-toggle]" ).forEach( function ( toggle ) { toggle.checked = on; } );
     if ( this.view ) this.renderBar( this.view );
   },
 
@@ -546,7 +576,8 @@ const Table = {
         Art.glyphIcon( game.trump ),
         Dom.el( "span" , { class: "status-long" , text: I18n.format( "table.trump" , { color: I18n.get( "colors." + game.trump ) } ) } ),
         Dom.el( "span" , { class: "status-short" , text: I18n.get( "colors." + game.trump ) } ),
-      ] } ) );
+        this.showTrumpCount() ? this.trumpCountLine( game ) : null,
+      ].filter( Boolean ) } ) );
       contract.appendChild( Dom.el( "span" , { class: "contract-dealer" , text: I18n.format( "table.dealer" , { name: Seats.name( view.seats[ game.dealer ] ) } ) } ) );
     } else if ( game && game.phase === "bidding" ) {
       contract.appendChild( Dom.el( "span" , { text: I18n.format( "table.hand_number" , { hand: game.hand_number , dealer: Seats.name( view.seats[ game.dealer ] ) } ) } ) );
@@ -586,6 +617,18 @@ const Table = {
     const menuScores = Dom.get( "menu-scores" );
     menuScores.classList.toggle( "has-players" , Boolean( players ) );
     menuScores.replaceChildren( ...Array.from( scores.childNodes ).map( function ( node ) { return node.cloneNode( true ); } ) );
+  },
+
+  // How many trump are out, inside the trump chip: "3 of 15 played", or just
+  // "3/15" on a phone.
+  trumpCountLine( game ) {
+    const numbers = { played: game.trump_played , total: game.trump_total };
+    const label = I18n.format( "trump_count.label" , numbers );
+    return Dom.el( "span" , { class: "trump-count" , attrs: { title: label } , children: [
+      Dom.el( "span" , { class: "status-long" , text: I18n.format( "trump_count.long" , numbers ) , attrs: { "aria-hidden": "true" } } ),
+      Dom.el( "span" , { class: "status-short" , text: I18n.format( "trump_count.short" , numbers ) , attrs: { "aria-hidden": "true" } } ),
+      Dom.el( "span" , { class: "visually-hidden" , text: label } ),
+    ] } );
   },
 
   // One team's players under its score. The name is swapped for initials (or

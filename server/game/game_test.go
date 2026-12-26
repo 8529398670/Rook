@@ -499,6 +499,31 @@ func TestViewHidesOtherHandsAndTheKitty( t *testing.T ) {
 // after every single action that no card was created or lost, that only
 // legal moves were accepted, and that every hand's counters add up to 180.
 // Expert and Master search, so only the first expert_games games seat them.
+func TestViewCountsTrumpPlayed( t *testing.T ) {
+	red , _ := ParseColor( "red" )
+	black , _ := ParseColor( "black" )
+	state := &State{
+		Options:   DefaultOptions(),
+		Phase:     PhasePlaying,
+		Trump:     red,
+		Completed: []Trick{ { Plays: []Play{
+			{ Seat: 0 , Card: Card{ Color: red , Number: 3 } } , { Seat: 1 , Card: TheRook },
+			{ Seat: 2 , Card: Card{ Color: black , Number: 9 } } , { Seat: 3 , Card: Card{ Color: red , Number: 1 } },
+		} } },
+		Trick: Trick{ Plays: []Play{ { Seat: 3 , Card: Card{ Color: red , Number: 7 } } } },
+		// Buried trump is a secret and stays out of the count.
+		Kitty: []Card{ { Color: red , Number: 2 } },
+	}
+	view := state.ViewFor( 0 )
+	if view.TrumpPlayed != 4 || view.TrumpTotal != 15 {
+		t.Fatalf( "%d of %d trump played, want 4 of 15" , view.TrumpPlayed , view.TrumpTotal )
+	}
+	state.Trump = NoColor
+	if played := state.ViewFor( 0 ).TrumpPlayed; played != 0 {
+		t.Fatalf( "%d trump played before trump is named" , played )
+	}
+}
+
 func TestBotGamesKeepEveryInvariant( t *testing.T ) {
 	games , expert_games := 2000 , 12
 	// The levels that do not search, for the games past expert_games.

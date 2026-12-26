@@ -397,6 +397,13 @@ player_scores:
   description: "Under each team's score, show the points each player has taken this hand. Remembered on this device."
   label: "{name}: {points} this hand"
 
+trump_count:
+  heading: "Trump played in the top bar"
+  description: "Beside the trump color, count the trump cards played this hand, the Rook included. Trump buried in the kitty is not counted. Remembered on this device."
+  long: "{played} of {total} played"
+  short: "{played}/{total}"
+  label: "{played} of {total} trump played"
+
 led_glow:
   heading: "Outline the card that was led"
   description: "Highlight the first card of each trick, so you can always see what color to follow. Remembered on this device."

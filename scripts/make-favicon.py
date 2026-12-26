@@ -60,9 +60,6 @@ def scan( picture , tones , left , top ):
 # dot under the branch and a fleck past the tail. Too small to see in the
 # header, they read as stray marks on the icon.
 CROW_SPECKS = ( ( 425 , 835 , 450 , 865 ) , ( 670 , 735 , 690 , 755 ) )
-# Scan dirt above the letters of the card-back logo (896x448 space): small ink
-# bits the trace kept between the crow and the word ROOK.
-LOGO_SPECKS = ( ( 410 , 0 , 500 , 40 ) , )
 
 
 def subpath_box( d , picture ):
@@ -130,7 +127,7 @@ def ring_pattern():
 def art( pictures ):
     return (
         crow( pictures[ "crow" ] )
-        + scan( without_specks( pictures[ "backlogo" ] , LOGO_SPECKS ) , { "ink": "#111111" , "gold": "#f5b70f" , "white": "#ffffff" } , 14 , 102 )
+        + scan( pictures[ "backlogo" ] , { "ink": "#111111" , "gold": "#f5b70f" , "white": "#ffffff" } , 14 , 100 )
     )
 
 

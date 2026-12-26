@@ -28,6 +28,11 @@ type View struct {
 	MaxBid     int    `json:"max_bid"`
 	Bidder     int    `json:"bidder"`
 	Trump      string `json:"trump"`
+	// TrumpPlayed is how many trump, the bird included, have been played this
+	// hand, out of TrumpTotal. Trump buried in the kitty is never counted: it
+	// would tell the table what the bidder buried.
+	TrumpPlayed int `json:"trump_played"`
+	TrumpTotal  int `json:"trump_total"`
 	// Auction is this hand's bids in the order they were made, while it is
 	// being bid for and while the winner buries. Empty the rest of the time.
 	Auction []AuctionEntry `json:"auction"`
@@ -95,6 +100,7 @@ func ( state *State ) ViewFor( seat int ) ( view View ) {
 		MaxBid:     MaxBid,
 		Bidder:     state.Bidder,
 		Auction:    state.auction(),
+		TrumpTotal: TrumpCount,
 		TricksWon:  state.TricksWon,
 		Taken:      state.Taken,
 		Scores:     state.Scores,
@@ -107,6 +113,7 @@ func ( state *State ) ViewFor( seat int ) ( view View ) {
 	}
 	if state.Trump != NoColor {
 		view.Trump = state.Trump.String()
+		view.TrumpPlayed = state.trumpPlayed()
 	}
 	if state.Phase == PhasePlaying {
 		view.TrickNumber = len( state.Completed ) + 1
@@ -183,6 +190,19 @@ func ( state *State ) seatTaken() ( taken [4]int ) {
 			taken[ last.Winner ] += card.Points()
 		}
 	}
+	return
+}
+
+// trumpPlayed counts the trump in this hand's tricks, the one on the table
+// included.
+func ( state *State ) trumpPlayed() ( count int ) {
+	tally := func( trick Trick ) {
+		for _ , play := range trick.Plays {
+			if state.suitOf( play.Card ) == state.Trump { count++ }
+		}
+	}
+	for _ , trick := range state.Completed { tally( trick ) }
+	tally( state.Trick )
 	return
 }
 

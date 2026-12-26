@@ -186,7 +186,16 @@
   .table-contract-row .status-lead .status-long { display: inline; }
   .table-contract-row .status-lead .status-short { display: none; }
   .table-contract-row .lead-card { line-height: 18px; }
+  /* With the trump count on, only the card that was led stays, so the bid
+     still fits: the card itself lies on the led side of the table. */
+  .table-contract-row:has(.trump-count) .lead-name,
+  .table-contract-row:has(.trump-count) .status-lead::before { display: none; }
   .bar-hint { min-height: 30px; padding: 0.1rem 0.65rem; font-size: 0.78rem; }
+}
+
+/* The narrowest phones have no room for the led card beside the count. */
+@media (max-width: 22.49rem) {
+  .table-contract-row:has(.trump-count) .status-lead { display: none; }
 }
 
 /* What is happening right now: whose turn, and the trick count. */
@@ -249,6 +258,15 @@
   font-weight: 750;
   border-radius: 999px;
   background: var(--surface-2);
+}
+
+/* Trump played so far, when chosen in Settings: a second half to the chip.
+   Even-width digits, so the line does not shift as the count goes up. */
+.trump-count {
+  margin-left: 3px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
 }
 
 .trump-red    { color: #c22a33; }

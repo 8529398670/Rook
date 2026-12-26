@@ -88,4 +88,5 @@ const (
 	MaxBid     = TotalPoints
 	HandSize   = 13
 	KittySize  = 5
+	TrumpCount = 15 // the 14 of the color, and the bird
 )

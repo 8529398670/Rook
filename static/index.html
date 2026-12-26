@@ -6,11 +6,11 @@
   <meta name="color-scheme" content="light" />
   <meta name="theme-color" content="#f4eee3" />
   <title data-i18n="app.title">&nbsp;</title>
-  <link rel="icon" href="/favicon.ico?v=3" sizes="32x32" />
-  <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" />
-  <link rel="icon" href="/icon-192.png?v=3" type="image/png" sizes="192x192" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
-  <link rel="manifest" href="/manifest.webmanifest?v=3" />
+  <link rel="icon" href="/favicon.ico?v=4" sizes="32x32" />
+  <link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml" />
+  <link rel="icon" href="/icon-192.png?v=4" type="image/png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
+  <link rel="manifest" href="/manifest.webmanifest?v=4" />
   <!-- Before the stylesheets on purpose: applies a saved dark choice before
        first paint, so the page never flashes the wrong theme. -->
   <script src="/js/theme.js"></script>
@@ -761,6 +761,13 @@
           </label>
           <label class="switch-row">
             <span>
+              <span class="switch-title" data-i18n="trump_count.heading"></span>
+              <span class="switch-help" data-i18n="trump_count.description"></span>
+            </span>
+            <input type="checkbox" role="switch" data-trump-count-toggle />
+          </label>
+          <label class="switch-row">
+            <span>
               <span class="switch-title" data-i18n="led_glow.heading"></span>
               <span class="switch-help" data-i18n="led_glow.description"></span>
             </span>
@@ -1294,6 +1301,13 @@
             <span class="switch-help" data-i18n="player_scores.description"></span>
           </span>
           <input type="checkbox" role="switch" data-player-scores-toggle />
+        </label>
+        <label class="switch-row menu-switch">
+          <span>
+            <span class="switch-title" data-i18n="trump_count.heading"></span>
+            <span class="switch-help" data-i18n="trump_count.description"></span>
+          </span>
+          <input type="checkbox" role="switch" data-trump-count-toggle />
         </label>
         <label class="switch-row menu-switch">
           <span>
