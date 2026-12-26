@@ -125,3 +125,45 @@ func TestThePlayToolsAreListedFirst( t *testing.T ) {
 		if names[ index ] != name { t.Fatalf( "tool %d is %s, not %s" , index , names[ index ] , name ) }
 	}
 }
+
+// A lesson goes with the turn only when it is asked for, and its theory with
+// the first turn of each stage.
+func TestATurnCanTeach( t *testing.T ) {
+	fixture := newMCPFixture( t )
+	key := playerKey( t , fixture )
+	turn := fixture.turn( t , key , "create_table" , `{"name":"School","options":{"play_to":0},"bots":"easy","wait":20,"teach":true}` )
+	table := `{"table_id":"` + turn.TableID + `"`
+	if plain := fixture.turn( t , key , "wait_for_turn" , table+`}` ); plain.Lesson != nil { t.Errorf( "a lesson nobody asked for: %+v" , plain.Lesson ) }
+	for turn.Todo == todoBid {
+		if turn.Lesson == nil || turn.Lesson.Role != "bidding" || turn.Lesson.Read[ 0 ] != "hand" { t.Fatalf( "bidding: %+v" , turn.Lesson ) }
+		turn = fixture.turn( t , key , "bid" , table+`,"amount":0,"wait":20,"teach":true}` )
+	}
+	if turn.Todo == todoBury {
+		cards , _ := json.Marshal( turn.Hand[ :5 ] )
+		turn = fixture.turn( t , key , "bury" , table+`,"cards":`+string( cards )+`,"trump":"red","wait":20,"teach":true}` )
+	}
+	if turn.Todo != todoPlay || turn.Lesson == nil || len( turn.Lesson.Theory ) == 0 || len( turn.Lesson.Theory ) != len( turn.Lesson.Read ) || len( turn.Lesson.Colors ) != 4 {
+		t.Fatalf( "the first trick: %+v" , turn )
+	}
+	turn = fixture.turn( t , key , "play_card" , table+`,"card":"`+turn.CanPlay[ 0 ]+`","wait":20,"teach":true}` )
+	if turn.Lesson == nil || len( turn.Lesson.Theory ) != 0 || len( turn.Lesson.Read ) == 0 { t.Errorf( "the second trick: %+v" , turn.Lesson ) }
+}
+
+func TestTheGuideCanBeRead( t *testing.T ) {
+	fixture := newMCPFixture( t )
+	key := playerKey( t , fixture )
+	for args , want := range map[ string ]string{
+		`{}`: `"id":"defending"` , `{"topic":"rules"}`: "Going set" ,
+		`{"topic":"strategy","section":"bidding"}`: "90 is half the deck" ,
+	} {
+		if failed , text := fixture.toolText( t , key , "get_guide" , args ); failed || strings.Contains( text , want ) == false { t.Errorf( "%s: %.300s" , args , text ) }
+	}
+	if failed , text := fixture.toolText( t , key , "get_guide" , `{"topic":"strategy","section":"nope"}` ); failed == false || strings.Contains( text , "no such section" ) == false { t.Errorf( "a section that is none: %s" , text ) }
+	// Every section a lesson points at is there to be read.
+	lang := testLanguage( t )
+	ids := map[ any ]bool{}
+	for _ , section := range lang.List( "guide.strategy" ) { ids[ section[ "id" ] ] = true }
+	for _ , id := range []string{ "hand" , "bidding" , "score" , "kitty" , "rook" , "bidder" , "partner" , "defending" , "points_not_tricks" } {
+		if ids[ id ] == false { t.Errorf( "guide.strategy has no section %q" , id ) }
+	}
+}

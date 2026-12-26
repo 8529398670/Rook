@@ -2581,6 +2581,10 @@
           "table_id": {
             "type": "string"
           },
+          "teach": {
+            "description": "With wait: add a lesson to the answer, as wait_for_turn does.",
+            "type": "boolean"
+          },
           "wait": {
             "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
             "maximum": 20,
@@ -2620,6 +2624,10 @@
           },
           "table_id": {
             "type": "string"
+          },
+          "teach": {
+            "description": "With wait: add a lesson to the answer, as wait_for_turn does.",
+            "type": "boolean"
           },
           "trump": {
             "type": "string"
@@ -2757,6 +2765,10 @@
           "table_id": {
             "type": "string"
           },
+          "teach": {
+            "description": "With wait: add a lesson to the answer, as wait_for_turn does.",
+            "type": "boolean"
+          },
           "wait": {
             "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
             "maximum": 20,
@@ -2851,6 +2863,10 @@
               }
             },
             "type": "object"
+          },
+          "teach": {
+            "description": "With wait: add a lesson to the answer, as wait_for_turn does.",
+            "type": "boolean"
           },
           "trick_pause_ms": {
             "type": "integer"
@@ -3144,6 +3160,38 @@
       "name": "get_global",
       "route": "GET /api/global",
       "title": "Get global"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Learn: rules and strategy"
+      },
+      "description": "Rook's own guide, to teach from: the rules, the strategy (sizing up a hand, bidding, the kitty and trump, playing as bidder, partner or defender, the Rook, playing to the score) and how the computer players think. For a lesson about the hand being played, call wait_for_turn with teach.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "section": {
+            "description": "One section of the topic, by its id. Left out, all of them.",
+            "type": "string"
+          },
+          "topic": {
+            "description": "rules: how the game is played. strategy: how to play it well. bots: how the computer players think. Left out, the answer lists every topic's sections.",
+            "enum": [
+              "rules",
+              "strategy",
+              "bots"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_guide",
+      "route": "GET /api/guide",
+      "title": "Learn: rules and strategy"
     },
     {
       "adminOnly": false,
@@ -3654,6 +3702,10 @@
           },
           "table_id": {
             "type": "string"
+          },
+          "teach": {
+            "description": "With wait: add a lesson to the answer, as wait_for_turn does.",
+            "type": "boolean"
           },
           "wait": {
             "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
@@ -4784,6 +4836,10 @@
           "table_id": {
             "type": "string"
           },
+          "teach": {
+            "description": "With wait: add a lesson to the answer, as wait_for_turn does.",
+            "type": "boolean"
+          },
           "wait": {
             "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
             "maximum": 20,
@@ -4864,7 +4920,7 @@
         "readOnlyHint": true,
         "title": "Play: wait for your turn"
       },
-      "description": "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table.",
+      "description": "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table. To teach while playing, send teach.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4875,6 +4931,10 @@
           },
           "table_id": {
             "type": "string"
+          },
+          "teach": {
+            "description": "Add lesson, to teach this player: what a careful player would have counted by now, and the strategy that fits this turn.",
+            "type": "boolean"
           },
           "wait": {
             "description": "Seconds to wait for a decision to be needed. Default 20; 0 answers at once.",

@@ -27,12 +27,14 @@ const maxTurnWait = 20
 // waitRequest is embedded by the moves: wait makes the answer the next turn.
 type waitRequest struct {
 	Wait int `json:"wait,omitempty" jsonschema:"minimum=0,maximum=20" jsonschema_description:"Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table." error:"wait must be 0-20"`
+	Teach bool `json:"teach,omitempty" jsonschema_description:"With wait: add a lesson to the answer, as wait_for_turn does."`
 }
 
 type getTurnIn struct {
 	pathTableID
 	Wait  *int `json:"wait,omitempty" query:"wait" jsonschema:"minimum=0,maximum=20" jsonschema_description:"Seconds to wait for a decision to be needed. Default 20; 0 answers at once." error:"wait must be 0-20"`
 	Since int  `json:"since,omitempty" query:"since" jsonschema:"minimum=0" jsonschema_description:"The cursor of the last answer: happened then starts after it. Left out, it starts after your own last move." error:"since must be 0 or more"`
+	Teach bool `json:"teach,omitempty" query:"teach" jsonschema_description:"Add lesson, to teach this player: what a careful player would have counted by now, and the strategy that fits this turn."`
 }
 
 // What a turn asks for (Turn.Todo).
@@ -103,6 +105,7 @@ type Turn struct {
 	Score    *turnPoints  `json:"score,omitempty"`
 	PlayTo   int          `json:"play_to"`
 	Rules    tableRules   `json:"rules"`
+	Lesson   *lesson      `json:"lesson,omitempty"`
 }
 
 // @route("GET /api/tables/{table_id}/turn", summary="Play: wait for your turn", tag="Tables",
@@ -111,24 +114,25 @@ type Turn struct {
 //         "continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still "
 //         "playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the "
 //         "Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. "
-//         "rules has the order cards rank in, the points on each, and how the game is played at this table.",
+//         "rules has the order cards rank in, the points on each, and how the game is played at this table. To "
+//         "teach while playing, send teach.",
 //     mcp="wait_for_turn", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) GetTurn( c fiber.Ctx , in *getTurnIn ) ( err error ) {
 	seconds := maxTurnWait
 	if in.Wait != nil { seconds = *in.Wait }
-	err = handlers.answerTurn( c , in.TableID , seconds , in.Since )
+	err = handlers.answerTurn( c , in.TableID , seconds , in.Since , in.Teach )
 	return
 }
 
 // moveResult answers a move: the table, as the pages want it, or with wait
 // the caller's next turn. cursor is turnCursor's, read before the move.
-func ( handlers *Handlers ) moveResult( c fiber.Ctx , id string , wait int , cursor int , action_err error ) ( err error ) {
-	if action_err != nil || wait <= 0 {
+func ( handlers *Handlers ) moveResult( c fiber.Ctx , id string , asked waitRequest , cursor int , action_err error ) ( err error ) {
+	if action_err != nil || asked.Wait <= 0 {
 		err = handlers.tableResult( c , id , action_err )
 		return
 	}
-	err = handlers.answerTurn( c , id , wait , cursor )
+	err = handlers.answerTurn( c , id , asked.Wait , cursor , asked.Teach )
 	return
 }
 
@@ -148,7 +152,7 @@ func lastEvent( view *game.View ) ( seq int ) {
 // answerTurn waits on the table's doorbell, as a page's stream does, until
 // the caller has a decision to make or the time is up. Waiting counts as
 // being at the table: the others see the seat as online.
-func ( handlers *Handlers ) answerTurn( c fiber.Ctx , id string , seconds int , since int ) ( err error ) {
+func ( handlers *Handlers ) answerTurn( c fiber.Ctx , id string , seconds int , since int , teach bool ) ( err error ) {
 	hub , viewer := handlers.hub( c ) , viewerFrom( c )
 	var notify chan struct{}
 	if seconds > 0 {
@@ -171,7 +175,9 @@ func ( handlers *Handlers ) answerTurn( c fiber.Ctx , id string , seconds int , 
 			return
 		}
 		if last || turnTodo( &view ) != todoWait {
-			err = c.JSON( handlers.turnOf( &view , since ) )
+			turn := handlers.turnOf( &view , since )
+			if teach { turn.Lesson = handlers.lessonFor( c , &view ) }
+			err = c.JSON( turn )
 			return
 		}
 		select {
@@ -457,7 +463,7 @@ func spokenCards( texts []string ) ( ids []string , err error ) {
 // playToolsFirst is the order an agent is shown its tools in: playing, then
 // getting to a table, then the rest as they were.
 var playToolsFirst = []string{
-	"wait_for_turn" , "create_table" , "bid" , "bury" , "play_card" , "continue_hand" , "start_table" , "get_hint" , "set_auto_play" ,
+	"wait_for_turn" , "create_table" , "get_guide" , "bid" , "bury" , "play_card" , "continue_hand" , "start_table" , "get_hint" , "set_auto_play" ,
 	"list_tables" , "get_table" , "get_table_record" , "chat_at_table" ,
 }
 

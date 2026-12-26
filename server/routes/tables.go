@@ -214,7 +214,7 @@ func ( handlers *Handlers ) CreateTable( c fiber.Ctx , in *createTableIn ) ( err
 		}
 	}
 	c.Status( fiber.StatusCreated )
-	err = handlers.moveResult( c , id , body.Wait , 0 , nil )
+	err = handlers.moveResult( c , id , body.waitRequest , 0 , nil )
 	return
 }
 
@@ -519,7 +519,7 @@ func ( handlers *Handlers ) StartTable( c fiber.Ctx , in *startTableIn ) ( err e
 		if dealer < 0 { dealer = 4 }
 	}
 	id := c.Params( "table_id" )
-	err = handlers.moveResult( c , id , body.Wait , 0 , handlers.hub( c ).Start( id , security.UserFrom( c ) , dealer ) )
+	err = handlers.moveResult( c , id , body.waitRequest , 0 , handlers.hub( c ).Start( id , security.UserFrom( c ) , dealer ) )
 	return
 }
 

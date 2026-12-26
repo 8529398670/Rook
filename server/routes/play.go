@@ -52,7 +52,7 @@ func ( handlers *Handlers ) Bid( c fiber.Ctx , in *bidIn ) ( err error ) {
 	} else {
 		action_err = handlers.hub( c ).Bid( id , user , body.Amount )
 	}
-	err = handlers.moveResult( c , id , body.Wait , cursor , action_err )
+	err = handlers.moveResult( c , id , body.waitRequest , cursor , action_err )
 	return
 }
 
@@ -69,7 +69,7 @@ func ( handlers *Handlers ) Bury( c fiber.Ctx , in *buryIn ) ( err error ) {
 	cards , action_err := spokenCards( body.Cards )
 	if color , ok := game.ReadColor( body.Trump ); ok { body.Trump = color.String() }
 	if action_err == nil { action_err = handlers.hub( c ).Bury( id , security.UserFrom( c ) , cards , body.Trump ) }
-	err = handlers.moveResult( c , id , body.Wait , cursor , action_err )
+	err = handlers.moveResult( c , id , body.waitRequest , cursor , action_err )
 	return
 }
 
@@ -84,7 +84,7 @@ func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error
 	cursor := handlers.turnCursor( c , id , body.Wait )
 	card , action_err := game.ReadCard( body.Card )
 	if action_err == nil { action_err = handlers.hub( c ).Play( id , security.UserFrom( c ) , card.ID() ) }
-	err = handlers.moveResult( c , id , body.Wait , cursor , action_err )
+	err = handlers.moveResult( c , id , body.waitRequest , cursor , action_err )
 	return
 }
 
@@ -96,7 +96,7 @@ func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error
 func ( handlers *Handlers ) ContinueHand( c fiber.Ctx , in *continueHandIn ) ( err error ) {
 	id := c.Params( "table_id" )
 	cursor := handlers.turnCursor( c , id , in.Wait )
-	err = handlers.moveResult( c , id , in.Wait , cursor , handlers.hub( c ).Continue( id , security.UserFrom( c ) ) )
+	err = handlers.moveResult( c , id , in.waitRequest , cursor , handlers.hub( c ).Continue( id , security.UserFrom( c ) ) )
 	return
 }
 

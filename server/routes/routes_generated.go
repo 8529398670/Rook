@@ -804,6 +804,12 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		MCPHTTP: "A stream of events, which an MCP reply cannot carry; get_global gives the same picture.",
 		Errors: []int{ 401 },
 	} , handlers.GlobalEvents , handlers.Guard.RequireLogin )
+	apidoc.MountStream( app , "GET" , "/api/guide" , apidoc.Op{
+		Summary: "Learn: rules and strategy",
+		Description: "Rook's own guide, to teach from: the rules, the strategy (sizing up a hand, bidding, the kitty and trump, playing as bidder, partner or defender, the Rook, playing to the score) and how the computer players think. For a lesson about the hand being played, call wait_for_turn with teach.",
+		Tag: "Tables",
+		Errors: []int{ 400 , 401 },
+	} , handlers.GetGuide , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "GET" , "/api/health" , apidoc.Op{
 		Summary: "Is the process up",
 		Tag: "Monitoring",
@@ -1567,7 +1573,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.SetTableTrickPause , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}/turn" , apidoc.Op{
 		Summary: "Play: wait for your turn",
-		Description: "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table.",
+		Description: "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table. To teach while playing, send teach.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 },
 	} , handlers.GetTurn , handlers.Guard.RequireLogin )
@@ -2091,6 +2097,12 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 		Description: "The chat everyone shares, who is online, your direct messages and your invitations.",
 		ReadOnly: true,
 	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/guide" , handlers.GetGuide , mcp.Tool{
+		Name: "get_guide",
+		Title: "Learn: rules and strategy",
+		Description: "Rook's own guide, to teach from: the rules, the strategy (sizing up a hand, bidding, the kitty and trump, playing as bidder, partner or defender, the Rook, playing to the score) and how the computer players think. For a lesson about the hand being played, call wait_for_turn with teach.",
+		ReadOnly: true,
+	} , throughRoute ) )
 	server.Register( mcp.ForStream( "GET /api/tables/{table_id}/hint" , handlers.GetHint , mcp.Tool{
 		Name: "get_hint",
 		Title: "Get hint",
@@ -2368,7 +2380,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForStream( "GET /api/tables/{table_id}/turn" , handlers.GetTurn , mcp.Tool{
 		Name: "wait_for_turn",
 		Title: "Play: wait for your turn",
-		Description: "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table.",
+		Description: "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table. To teach while playing, send teach.",
 		ReadOnly: true,
 	} , throughRoute ) )
 	server.Register( mcp.ForRoute( "GET /api/me" , handlers.getMe , mcp.Tool{

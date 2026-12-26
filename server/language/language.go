@@ -79,3 +79,22 @@ func ( lang *Language ) Get( dotted_key string ) ( result string ) {
 	}
 	return
 }
+
+// List is the list of sections at a dotted path (guide.strategy), or nothing
+// when there is none. The maps are the loaded text itself: read, not changed.
+func ( lang *Language ) List( dotted_key string ) ( result []map[string]any ) {
+	lang.mutex.RLock()
+	defer lang.mutex.RUnlock()
+
+	var cursor any = lang.values
+	for _ , part := range strings.Split( dotted_key , "." ) {
+		node , ok := cursor.( map[string]any )
+		if ok == false { return }
+		cursor = node[ part ]
+	}
+	entries , _ := cursor.( []any )
+	for _ , entry := range entries {
+		if section , ok := entry.( map[string]any ); ok { result = append( result , section ) }
+	}
+	return
+}

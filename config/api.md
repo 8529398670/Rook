@@ -4843,6 +4843,7 @@ Revoke signup link
 
 | Method | Path | Summary | Who may call |
 |---|---|---|---|
+| GET | [`/api/guide`](#get-apiguide) | Learn: rules and strategy | browser session or API key, anyone signed in |
 | GET | [`/api/tables`](#get-apitables) | List tables | browser session or API key, anyone signed in |
 | POST | [`/api/tables`](#post-apitables) | Play: start a game or open a table | browser session or API key, anyone signed in |
 | GET | [`/api/tables/{table_id}`](#get-apitablestable_id) | Get table | browser session or API key, anyone signed in |
@@ -4886,6 +4887,27 @@ Revoke signup link
 | GET | [`/api/tables/{table_id}/turn`](#get-apitablestable_idturn) | Play: wait for your turn | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/undo`](#post-apitablestable_idundo) | Undo | browser session or API key, anyone signed in |
 
+### GET /api/guide
+
+Learn: rules and strategy
+
+Rook's own guide, to teach from: the rules, the strategy (sizing up a hand, bidding, the kitty and trump, playing as bidder, partner or defender, the Rook, playing to the score) and how the computer players think. For a lesson about the hand being played, call wait_for_turn with teach.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_guide`](mcp.md#get_guide) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `topic` | query | string | no | one of `rules`, `strategy`, `bots` | rules: how the game is played. strategy: how to play it well. bots: how the computer players think. Left out, the answer lists every topic's sections. |
+| `section` | query | string | no |  | One section of the topic, by its id. Left out, all of them. |
+
+**Reply 200**: Success
+
 ### GET /api/tables
 
 List tables
@@ -4924,6 +4946,7 @@ Open a table called name, with you in seat 0 as its host. options.play_to is the
 | `options.rook_anytime` | boolean | no |  |  |
 | `options.rook_first_trick` | boolean | no |  |  |
 | `options.rook_rank` | string | no |  |  |
+| `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
 | `trick_pause_ms` | integer | no |  |  |
 | `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
@@ -5028,6 +5051,7 @@ Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to 
 |---|---|---|---|---|
 | `amount` | integer | no |  |  |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
 | `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
@@ -5139,6 +5163,7 @@ After winning the auction: put exactly five of your cards back and name trump (r
 |---|---|---|---|---|
 | `cards` | array of string | no |  |  |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
 | `trump` | string | no |  |  |
 | `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
@@ -5249,6 +5274,7 @@ Say you are ready for the next hand once one is over. With wait, the answer is y
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
 | `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
@@ -5439,6 +5465,7 @@ Play one card on your turn, from can_play in wait_for_turn (game.legal in get_ta
 |---|---|---|---|---|
 | `card` | string | no |  |  |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
 | `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
@@ -5813,6 +5840,7 @@ Deal, once all four seats are filled: the host's call. dealer is the seat that d
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `dealer` | integer or null | no |  |  |
 | `random_dealer` | boolean | no |  |  |
+| `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
 | `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
@@ -5929,7 +5957,7 @@ How long a finished trick stays on this table, in milliseconds: 500, 800, 1100, 
 
 Play: wait for your turn
 
-Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table.
+Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table. To teach while playing, send teach.
 
 |  |  |
 |---|---|
@@ -5944,6 +5972,7 @@ Waits until this player has something to decide, then answers with say, sentence
 | `table_id` | path | string | yes |  |  |
 | `wait` | query | integer or null | no | 0 to 20 | Seconds to wait for a decision to be needed. Default 20; 0 answers at once. |
 | `since` | query | integer | no | at least 0 | The cursor of the last answer: happened then starts after it. Left out, it starts after your own last move. |
+| `teach` | query | boolean | no |  | Add lesson, to teach this player: what a careful player would have counted by now, and the strategy that fits this turn. |
 
 **Reply 200**: Success
 

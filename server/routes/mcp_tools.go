@@ -46,7 +46,11 @@ func ( handlers *Handlers ) mcpInstructions( c fiber.Ctx ) ( text string ) {
 		"list_tables (your_turn marks those waiting on them) and call wait_for_turn. Read say out loud, ask what they want " +
 		"to do, and make that move with bid, bury, play_card or continue_hand, always with wait 20: the answer is their next " +
 		"turn. While todo is wait, call wait_for_turn again. Make their choices for them only if they ask you to; a refusal " +
-		"such as must_follow_suit changes nothing, so say why and ask again. Rules: seats across are partners. Bid in fives, " +
+		"such as must_follow_suit changes nothing, so say why and ask again. You can teach too: if they are learning, or ask " +
+		"why, send teach with each call. The answer's lesson has what a careful player would have counted by now and the " +
+		"strategy that fits the turn; explain their options in those terms, in a sentence or two, then let them choose. " +
+		"get_guide has the whole rules and strategy guide, get_table_record a hand to go back over, and get_hint the move a " +
+		"strong player would make, where hints are allowed. Rules: seats across are partners. Bid in fives, " +
 		"up to 180, for the right to name trump and take the five-card kitty; the bidder puts five cards back. Follow the " +
 		"color led if you can; trump beats other colors, and the Rook is a trump. Each answer's rules has the order cards rank " +
 		"in at that table, the points on each and the rest; players has who sits where and on which team. " +

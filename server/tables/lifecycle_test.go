@@ -58,6 +58,9 @@ func TestCreatorManagesAfterHostMoves( t *testing.T ) {
 
 	table := hub.table( id )
 	table.mu.Lock()
+	// Ben sits down too: a host with no seat loses the role at the next move,
+	// and a bot may make one at any moment.
+	fillSeat( &table.Seats[ 1 ] , other )
 	table.HostID = other.ID
 	table.mu.Unlock()
 
