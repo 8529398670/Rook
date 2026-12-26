@@ -222,6 +222,32 @@ func TestAListSortsBeforeItIsCut( t *testing.T ) {
 	}
 }
 
+func TestMCPListToolsPage( t *testing.T ) {
+	fixture := newMCPFixture( t )
+
+	structured := func( reply map[ string ]any ) ( content map[ string ]any ) {
+		result , _ := reply[ "result" ].( map[ string ]any )
+		content , _ = result[ "structuredContent" ].( map[ string ]any )
+		return
+	}
+	_ , reply := fixture.post( t , fixture.admin_key , callTool( "admin_list_users" , `{"limit":1}` ) )
+	page := structured( reply )
+	if len( page[ "users" ].( []any ) ) != 1 || page[ "next" ] != float64( 1 ) || page[ "total" ] != float64( 2 ) {
+		t.Fatalf( "%v" , reply )
+	}
+	_ , reply = fixture.post( t , fixture.admin_key , callTool( "list_team" , `{}` ) )
+	if page = structured( reply ); len( page[ "members" ].( []any ) ) != 2 || page[ "next" ] != nil {
+		t.Fatalf( "no arguments should still work: %v" , reply )
+	}
+	_ , reply = fixture.post( t , fixture.admin_key , callTool( "admin_list_users" , `{"limit":5000}` ) )
+	if result , _ := reply[ "result" ].( map[ string ]any ); result[ "isError" ] != true {
+		t.Fatalf( "a limit over the maximum should be refused: %v" , reply )
+	}
+	_ , reply = fixture.post( t , fixture.admin_key , callTool( "admin_list_users" , `{"page":1}` ) )
+	if reply[ "error" ] == nil {
+		t.Fatalf( "an unknown argument should be invalid: %v" , reply )
+	}
+}
 
 // Without the guard the static catch-all would answer a mistyped endpoint.
 func TestAnUnknownAPIPathIsAJSON404( t *testing.T ) {

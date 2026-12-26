@@ -215,6 +215,7 @@ func liveConfig( boot *Config , boot_file *File , file *File ) ( next *Config ) 
 	next.RateLimitMax = file.Server.RateLimitMax
 	next.RateLimitWindow = seconds( file.Server.RateLimitWindowSeconds )
 	next.RateLimitSignInMax = file.Server.RateLimitSignInMax
+	next.MCPEnabled = file.Server.MCP
 	next.Announcement = file.Server.Announcement
 	next.Repo = cleanRepo( file.App.Repo )
 	next.Description = file.App.Description

@@ -155,6 +155,7 @@ type ServerSection struct {
 	RateLimitWindowSeconds int    `yaml:"rate_limit_window_seconds"`
 	RateLimitSignInMax     int    `yaml:"rate_limit_signin_max"`
 	ControlSocket          bool   `yaml:"control_socket"`
+	MCP                    bool   `yaml:"mcp"`
 	Announcement           string `yaml:"announcement"`
 	LiveReload             string `yaml:"live_reload"`
 }
@@ -367,6 +368,10 @@ type Config struct {
 	// a live credential.
 	APIKeyTTL time.Duration
 
+	// MCPEnabled decides whether POST /mcp exists. It answers only API keys,
+	// so with APIKeysEnabled off it is not registered either -- nothing could
+	// authenticate to it.
+	MCPEnabled bool
 
 	// SecretKey encrypts session cookie payloads and, when EncryptAtRest is
 	// on, every value written to bolt. Losing it means losing the database
@@ -1196,6 +1201,7 @@ func build( file *File , path string , paths Paths , secret_key string ) ( cfg *
 		BotNamesFile:          resolvePath( paths.ProjectDir , file.Game.BotNamesFile ),
 		BotNamesFileIsDefault: filepath.Clean( file.Game.BotNamesFile ) == filepath.Clean( DefaultBotNamesFile ),
 		APIKeyTTL:      seconds( file.Auth.APIKeyTTLSeconds ),
+		MCPEnabled:     file.Server.MCP,
 		Announcement:   file.Server.Announcement,
 		LiveReload:     file.Server.LiveReload,
 		Repo:           cleanRepo( file.App.Repo ),

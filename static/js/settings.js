@@ -97,6 +97,7 @@ const Settings = {
     if ( this.me.viewing ) return;
     await ViewLinks.init( this.me );
     await Keys.init( this.me );
+    Mcp.init( this.me );
     await Portal.init( this.me );
     if ( this.me.can_invite ) Links.initSignupLinks( this.me );
 

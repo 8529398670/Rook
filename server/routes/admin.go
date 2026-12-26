@@ -66,6 +66,7 @@ type listUsersReply struct {
 //     tag="Admin", role=ADMIN,
 //     description="Accounts, a page at a time, including disabled ones, with each one's role and which is "
 //         "the owner. next is the offset of the following page, or null on the last one.",
+//     mcp="admin_list_users", read_only=True,
 // )
 func ( handlers *Handlers ) listUsers( c fiber.Ctx , in *listUsersRequest ) ( reply *listUsersReply , err error ) {
 	rows , err := handlers.userRowsMatching( c , in.Q )
@@ -191,6 +192,11 @@ type createUserReply struct {
 //     description="Make a new account and its first login link, to hand to the person. role is admin, "
 //         "user or viewer (reads only). account_expires_at, when given, is when the account stops working. "
 //         "Answers with user_id and the link.",
+//     mcp_note="Answers with login_url (open it to sign in; it works once unless max_uses says otherwise), "
+//         "expires_at and max_uses. Any older link the account could still use stops working; its "
+//         "signed-in devices stay signed in. Revoking or deleting this API key voids the link while it is "
+//         "unused, and signs out every device it signed in.",
+//     mcp="admin_create_user", call=withLoginLinkURL,
 // )
 func ( handlers *Handlers ) createUser( c fiber.Ctx , in *createUserRequest ) ( reply *createUserReply , err error ) {
 	if in.Kind == models.KindService {
@@ -235,6 +241,11 @@ func ( handlers *Handlers ) createUser( c fiber.Ctx , in *createUserRequest ) ( 
 // @route("POST /api/admin/users/{user_id}/reissue-login", summary="A new login link for an account",
 //     tag="Admin", role=ADMIN, errors=(404,409),
 //     description="For someone who lost their device or their link: a fresh login link for their account.",
+//     mcp_note="Answers with login_url (open it to sign in; it works once unless max_uses says otherwise), "
+//         "expires_at and max_uses. Any older link the account could still use stops working; its "
+//         "signed-in devices stay signed in. Revoking or deleting this API key voids the link while it is "
+//         "unused, and signs out every device it signed in.",
+//     mcp="admin_reissue_login", call=withLoginLinkURL,
 // )
 func ( handlers *Handlers ) reissueLogin( c fiber.Ctx , in *loginLinkRequest ) ( reply *loginLinkReply , err error ) {
 	// A key reissuing its own account's link is a key asking for a sign-in
@@ -281,6 +292,9 @@ type cancelLoginLinkReply struct {
 //     tag="Admin", role=ADMIN, errors=(404,),
 //     description="Void an account's live login link without making a new one: a link that went somewhere "
 //         "it should not have.",
+//     mcp_note="Devices it already signed in stay signed in; admin_revoke_access ends those too. Answers "
+//         "with removed: 0 or 1.",
+//     mcp="admin_cancel_login_link", destructive=True,
 // )
 func ( handlers *Handlers ) cancelLoginLink( c fiber.Ctx , in *userIDPath ) ( reply *cancelLoginLinkReply , err error ) {
 	if _ , get_err := models.GetUser( handlers.store( c ) , in.UserID ); get_err != nil {
@@ -316,6 +330,7 @@ type renameUserReply struct {
 //     description="Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an "
 //         "admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename "
 //         "is refused with the current name.",
+//     mcp="admin_rename_user",
 // )
 func ( handlers *Handlers ) renameUser( c fiber.Ctx , in *renameUserRequest ) ( reply *renameUserReply , err error ) {
 	if models.ValidDisplayName( in.DisplayName ) == false {
@@ -364,6 +379,7 @@ type setUserRoleReply struct {
 //         "changes their own role. Becoming an admin ends the account's sessions and live login link. "
 //         "Inside an instance, only the owner makes or unmakes an instance_admin, and an instance_admin "
 //         "may take an admin's rights away.",
+//     mcp="admin_set_user_role",
 // )
 func ( handlers *Handlers ) setUserRole( c fiber.Ctx , in *setUserRoleRequest ) ( reply *setUserRoleReply , err error ) {
 	changed , role_err := models.SetUserRole( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID , in.Role )
@@ -422,6 +438,7 @@ type setUserExpiryReply struct {
 //         "disables it and revokes its access. A later expiry does not re-enable an account housekeeping "
 //         "already disabled. It must be in the future. The owner's account never expires, nobody sets their "
 //         "own, and only the owner sets an admin's.",
+//     mcp="admin_set_user_expiry",
 // )
 func ( handlers *Handlers ) setUserExpiry( c fiber.Ctx , in *setUserExpiryRequest ) ( reply *setUserExpiryReply , err error ) {
 	user , set_err := models.SetUserExpiry( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID , in.ExpiresAt )
@@ -457,6 +474,7 @@ type okReply struct {
 //     description="Switch an account off (disabled: true) or back on (false). Disabling signs it out "
 //         "everywhere and voids its live login link; its API keys stop working while it is off. "
 //         "Reversible. The owner and your own account cannot be disabled.",
+//     mcp="admin_set_user_disabled",
 // )
 func ( handlers *Handlers ) setUserDisabled( c fiber.Ctx , in *setUserDisabledRequest ) ( reply *okReply , err error ) {
 	if refused := handlers.applyUserDisabled( c , security.UserFrom( c ).ID , in.UserID , in.Disabled , webhookActor( c ) ); refused != nil {
@@ -484,6 +502,9 @@ type revokeAccessReply struct {
 //     tag="Admin", role=ADMIN, errors=(404,),
 //     description="For an account that may be compromised: ends every session and voids its live login "
 //         "link and every API key it holds, at once.",
+//     mcp_note="The account stays enabled; admin_reissue_login lets its owner back in. The owner and your "
+//         "own account cannot be revoked.",
+//     mcp="admin_revoke_access", destructive=True,
 // )
 func ( handlers *Handlers ) revokeAccess( c fiber.Ctx , in *userIDPath ) ( reply *revokeAccessReply , err error ) {
 	revoked , refused := handlers.revokeCredentials( c , security.UserFrom( c ).ID , in.UserID )
@@ -505,6 +526,7 @@ func ( handlers *Handlers ) revokeAccess( c fiber.Ctx , in *userIDPath ) ( reply
 //     description="For someone who lost both their phone and their recovery codes: switches their "
 //         "two-factor sign-in off so a login link lets them in again. Only the owner resets an admin's; "
 //         "the owner's is reset from a shell.",
+//     mcp="admin_reset_two_factor", destructive=True, enabled=handlers.twoFactorOn,
 // )
 func ( handlers *Handlers ) resetTwoFactor( c fiber.Ctx , in *userIDPath ) ( reply *okReply , err error ) {
 	reset_err := models.ResetTwoFactor( handlers.store( c ) , in.UserID , security.UserFrom( c ).ID )
@@ -554,6 +576,9 @@ type deleteUserReply struct {
 //     bulk=True,
 //     tag="Admin", role=ADMIN, errors=(404,),
 //     description="Remove an account for good, with its sessions, login link and API keys.",
+//     mcp_note="Cannot be undone: admin_set_user_disabled is the reversible version. Only the owner "
+//         "deletes an admin; nobody deletes the owner or themselves.",
+//     mcp="admin_delete_user", destructive=True,
 // )
 func ( handlers *Handlers ) deleteUser( c fiber.Ctx , in *deleteUserRequest ) ( reply *deleteUserReply , err error ) {
 	remove := models.DeleteUser

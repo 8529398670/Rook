@@ -6,7 +6,7 @@ project_name: "Rook"
 slug: rook
 module_path: rook
 port: 9384
-features: [api_keys, invite_links, two_factor]
+features: [api_keys, invite_links, two_factor, mcp]
 tests: true
-pruned: [backups, files, maintenance, mcp, metrics, passwords, settings, shortcuts, webhooks]
+pruned: [backups, files, maintenance, metrics, passwords, settings, shortcuts, webhooks]
 skipped: [about, bootstrap-grid, bulk-routes, files, theme-builtin-changes, theme-top-bar]

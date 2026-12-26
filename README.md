@@ -48,7 +48,7 @@ The Rook card game, for four players in two teams, played in the browser. Any em
 - An optional pause after each finished trick, per table or app-wide.
 
 **Accounts and the app**
-- Accounts with no passwords: you sign in with one-time links. Sign-up links and invite links let people join, with an optional PIN on each account. API keys let scripts use the same API.
+- Accounts with no passwords: you sign in with one-time links. Sign-up links and invite links let people join, with an optional PIN on each account. API keys let scripts use the same API. Agents such as Claude Code can play and manage tables over MCP with the same keys (Settings > Account > MCP).
 - Eleven built-in color themes, light and dark, which each player can edit and add to. The owner sets the defaults.
 - Table pictures: upload your own table backgrounds, or use ones the owner shares.
 - Adjustable card sizes, and chat docks you can put beside your hand.
@@ -336,6 +336,7 @@ Commonly changed settings:
 | `auth.session_ttl_seconds` | 90 days | how long a sign-in lasts |
 | `auth.login_token_ttl_seconds` | 3 days | how long a login link lasts |
 | `auth.api_keys` | `true` | allow API keys at all |
+| `server.mcp` | `true` | let agents (Claude Code and others) use the app at `/mcp` with an API key; needs `auth.api_keys` |
 | `auth.signin_pin` | `true` | ask for an account's PIN when it is picked through a sign-up link |
 | `logs.enabled`, `logs.retention_days` | on, 30 | the owner's activity log |
 | `game.bot_delay_ms` | `900` | how long a bot "thinks" before moving |

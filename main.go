@@ -91,6 +91,13 @@ var (
 	//go:embed config/api.md
 	embeddedAPIDoc []byte
 
+	// The tools /mcp offers, written by scripts/api_docs.sh from the
+	// registered tools; embedded for the same reason as api.json.
+	//go:embed config/mcp.json
+	embeddedMCPManifest []byte
+	// The same tools as tables for people, which /docs/mcp renders.
+	//go:embed config/mcp.md
+	embeddedMCPDoc []byte
 
 	//go:embed config/defaults.yaml
 	embeddedDefaults []byte
@@ -302,6 +309,8 @@ func run() ( err error ) {
 	registry.OnChange = func( string ) { notifier.TellEveryone( "jobs" ) }
 	handlers.OpenAPI = embeddedOpenAPI
 	handlers.APIDoc = embeddedAPIDoc
+	handlers.MCPManifest = embeddedMCPManifest
+	handlers.MCPDoc = embeddedMCPDoc
 	handlers.LogStreams = log_stream
 
 	app := fiber.New( fiber.Config{

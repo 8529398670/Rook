@@ -2,6 +2,7 @@ package routes
 
 import (
 	bytes "bytes"
+	json "encoding/json"
 	flag "flag"
 	http "net/http"
 	os "os"
@@ -42,6 +43,7 @@ var notDocumented = map[string]bool{
 func newParityFixture( t *testing.T ) ( fixture *monitored ) {
 	t.Helper()
 	fixture = newMonitored( t , true )
+	fixture.cfg.MCPEnabled = true
 	return
 }
 
@@ -120,11 +122,14 @@ func TestTheRouteTableIsCurrent( t *testing.T ) {
 }
 
 func TestAPIDocsAreCurrent( t *testing.T ) {
-	spec , _ := apiSpec( t )
+	spec , fixture := apiSpec( t )
 	files := map[string][]byte{}
 	var err error
 	if files[ "api.json" ] , err = apidoc.Encode( spec ); err != nil { t.Fatal( err ) }
 	var manifest map[string]any
+	if files[ "mcp.json" ] , err = mcpManifest( fixture.handlers.MCP.Tools() , specOperations( t ) ); err != nil { t.Fatal( err ) }
+	if err = json.Unmarshal( files[ "mcp.json" ] , &manifest ); err != nil { t.Fatal( err ) }
+	files[ "mcp.md" ] = apidoc.MCPMarkdown( spec , manifest )
 	files[ "api.md" ] = apidoc.Markdown( spec , manifest )
 	for name , want := range files {
 		path := filepath.Join( "../../config" , name )

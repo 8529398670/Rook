@@ -57,6 +57,9 @@ func ( handlers *Handlers ) GetJoin( c fiber.Ctx , in *getJoinIn ) ( err error )
 // JoinTable is for someone signed in: sit at the first free seat, if any.
 //
 // @route("POST /api/table-join/{code}", summary="Join table", tag="Join",
+//     description="Open the table a join code leads to and take its first free seat. With none free but a computer "
+//         "player there, this asks the host to let you take its seat (requested). Answers with table_id.",
+//     mcp="join_table_by_code", call=throughRoute,
 // )
 func ( handlers *Handlers ) JoinTable( c fiber.Ctx , in *joinTableIn ) ( err error ) {
 	user := security.UserFrom( c )

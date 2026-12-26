@@ -89,6 +89,8 @@ func ( handlers *Handlers ) myThemes( c fiber.Ctx , user *models.User ) ( themes
 //         "null goes back to following the app's defaults. A theme is the Theme schema in the API "
 //         "reference (config/api.json): id, name, mode light|dark, accent, second, and optional colors "
 //         "as #rrggbb.",
+//     mcp_note="whoami shows the current list.",
+//     mcp="set_themes",
 // )
 func ( handlers *Handlers ) setMyThemes( c fiber.Ctx , in *setMyThemesRequest ) ( reply *setMyThemesReply , err error ) {
 	user := security.UserFrom( c )
@@ -110,6 +112,7 @@ func ( handlers *Handlers ) setMyThemes( c fiber.Ctx , in *setMyThemesRequest ) 
 // @route("POST /api/account/theme", summary="Pick your theme",
 //     tag="Account", feature="appearance",
 //     description="Switch to another theme from your list (or the defaults), by its id.",
+//     mcp="set_theme",
 // )
 func ( handlers *Handlers ) setMyTheme( c fiber.Ctx , in *setMyThemeRequest ) ( reply *setMyThemeReply , err error ) {
 	if set_err := models.SetUserThemeID( handlers.store( c ) , security.UserFrom( c ).ID , in.ThemeID ); set_err != nil {
@@ -126,6 +129,7 @@ func ( handlers *Handlers ) setMyTheme( c fiber.Ctx , in *setMyThemeRequest ) ( 
 //     tag="Admin", role=ADMIN, feature="appearance", errors=(404,),
 //     description="The theme list everyone without their own list sees. themes is null while the built-in "
 //         "ones apply.",
+//     mcp="admin_get_theme_defaults", read_only=True,
 // )
 func ( handlers *Handlers ) getThemeDefaults( c fiber.Ctx , in *apidoc.None ) ( reply *themeDefaultsReply , err error ) {
 	themes , builtins , err := models.ThemeDefaults( handlers.store( c ) )
@@ -140,6 +144,7 @@ func ( handlers *Handlers ) getThemeDefaults( c fiber.Ctx , in *apidoc.None ) ( 
 //     tag="Admin", role=ADMIN, feature="appearance", errors=(404,),
 //     description="Replace the theme list everyone without their own list sees, 1 to 40 themes in the "
 //         "Theme schema of the API reference. null puts the built-in themes back.",
+//     mcp="admin_set_theme_defaults",
 // )
 func ( handlers *Handlers ) setThemeDefaults( c fiber.Ctx , in *setThemeDefaultsRequest ) ( reply *setThemeDefaultsReply , err error ) {
 	if set_err := models.SetThemeDefaults( handlers.store( c ) , in.Themes , in.BuiltIns ); set_err != nil {
@@ -163,6 +168,7 @@ func ( handlers *Handlers ) setThemeDefaults( c fiber.Ctx , in *setThemeDefaults
 //         "from the list the account sees now (its own, else the defaults, else the built-in ones), replaces "
 //         "the theme with the same id or adds it at the end (at most 40), and saves that as the account's own "
 //         "list. Only the owner does this to an admin, and nobody to the owner.",
+//     mcp="admin_set_user_theme",
 // )
 func ( handlers *Handlers ) setUserTheme( c fiber.Ctx , in *setUserThemeRequest ) ( reply *setUserThemeReply , err error ) {
 	if _ , clean_err := models.CleanThemes( []models.Theme{ in.Theme } ); clean_err != nil {

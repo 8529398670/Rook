@@ -161,6 +161,9 @@ func ( handlers *Handlers ) decode( c fiber.Ctx , body any , csrf func() string 
 }
 
 // @route("GET /api/tables", summary="List tables", tag="Tables",
+//     description="Every open table: its status, seats, options and scores, your own first, then those with a free "
+//         "seat.",
+//     mcp="list_tables", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) ListTables( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	err = c.JSON( handlers.hub( c ).List( security.UserFrom( c ) ) )
@@ -168,6 +171,9 @@ func ( handlers *Handlers ) ListTables( c fiber.Ctx , in *apidoc.None ) ( err er
 }
 
 // @route("POST /api/tables", summary="Create table", tag="Tables",
+//     description="Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 "
+//         "is a single hand). Then fill the seats and call start_table. Answers with your view of the table.",
+//     mcp="create_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) CreateTable( c fiber.Ctx , in *createTableIn ) ( err error ) {
 	body := createTableRequest{}
@@ -197,6 +203,10 @@ func ( handlers *Handlers ) CreateTable( c fiber.Ctx , in *createTableIn ) ( err
 }
 
 // @route("GET /api/tables/{table_id}", summary="Get table", tag="Tables",
+//     description="Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the "
+//         "cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. "
+//         "Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
+//     mcp="get_table", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) GetTable( c fiber.Ctx , in *getTableIn ) ( err error ) {
 	err = handlers.tableResult( c , c.Params( "table_id" ) , nil )
@@ -204,6 +214,8 @@ func ( handlers *Handlers ) GetTable( c fiber.Ctx , in *getTableIn ) ( err error
 }
 
 // @route("POST /api/tables/{table_id}/sit", summary="Sit at table", tag="Tables",
+//     description="Take an empty seat, 0 to 3.",
+//     mcp="sit_at_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) SitAtTable( c fiber.Ctx , in *sitAtTableIn ) ( err error ) {
 	body := in.seatRequest
@@ -213,6 +225,9 @@ func ( handlers *Handlers ) SitAtTable( c fiber.Ctx , in *sitAtTableIn ) ( err e
 }
 
 // @route("POST /api/tables/{table_id}/leave", summary="Leave table", tag="Tables",
+//     description="Give up your seat. In the middle of a game the table waits until someone takes the seat; when the "
+//         "last person leaves, the table may go.",
+//     mcp="leave_table", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) LeaveTable( c fiber.Ctx , in *leaveTableIn ) ( err error ) {
 	id := c.Params( "table_id" )
@@ -227,6 +242,8 @@ func ( handlers *Handlers ) LeaveTable( c fiber.Ctx , in *leaveTableIn ) ( err e
 }
 
 // @route("POST /api/tables/{table_id}/bot", summary="Add bot", tag="Tables",
+//     description="Put a computer player in an empty seat. level is easy, normal, skilled, hard, expert or master.",
+//     mcp="add_bot", call=throughRoute,
 // )
 func ( handlers *Handlers ) AddBot( c fiber.Ctx , in *addBotIn ) ( err error ) {
 	body := in.addBotRequest
@@ -264,6 +281,9 @@ func ( handlers *Handlers ) randomBotNames( c fiber.Ctx ) ( names []string ) {
 // admin's call.
 //
 // @route("POST /api/tables/{table_id}/bot/level", summary="Set seat bot level", tag="Tables",
+//     description="Change how well the computer player in a seat plays: easy, normal, skilled, hard, expert or "
+//         "master. The host's or an admin's call.",
+//     mcp="set_bot_level", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetSeatBotLevel( c fiber.Ctx , in *setSeatBotLevelIn ) ( err error ) {
 	body := in.addBotRequest
@@ -273,6 +293,8 @@ func ( handlers *Handlers ) SetSeatBotLevel( c fiber.Ctx , in *setSeatBotLevelIn
 }
 
 // @route("POST /api/tables/{table_id}/bot/remove", summary="Remove bot", tag="Tables",
+//     description="Take the computer player out of a seat.",
+//     mcp="remove_bot", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) RemoveBot( c fiber.Ctx , in *removeBotIn ) ( err error ) {
 	body := in.seatRequest
@@ -285,6 +307,8 @@ func ( handlers *Handlers ) RemoveBot( c fiber.Ctx , in *removeBotIn ) ( err err
 // admin's call.
 //
 // @route("POST /api/tables/{table_id}/seat/remove", summary="Remove player", tag="Tables",
+//     description="Take someone else out of their seat: the host's or an admin's call.",
+//     mcp="remove_player", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) RemovePlayer( c fiber.Ctx , in *removePlayerIn ) ( err error ) {
 	body := in.seatRequest
@@ -297,6 +321,9 @@ func ( handlers *Handlers ) RemovePlayer( c fiber.Ctx , in *removePlayerIn ) ( e
 // admin's call.
 //
 // @route("POST /api/tables/{table_id}/seat/rename", summary="Rename seat", tag="Tables",
+//     description="Give the player in a seat another name at this table only; an empty name gives them their own "
+//         "back. The host's or an admin's call.",
+//     mcp="rename_seat", call=throughRoute,
 // )
 func ( handlers *Handlers ) RenameSeat( c fiber.Ctx , in *renameSeatIn ) ( err error ) {
 	body := in.renameSeatRequest
@@ -308,6 +335,8 @@ func ( handlers *Handlers ) RenameSeat( c fiber.Ctx , in *renameSeatIn ) ( err e
 // ShuffleSeatBot gives a bot a new random name, emoji and color.
 //
 // @route("POST /api/tables/{table_id}/seat/shuffle", summary="Shuffle seat bot", tag="Tables",
+//     description="Give the computer player in a seat a new random name, emoji and color.",
+//     mcp="shuffle_bot_look", call=throughRoute,
 // )
 func ( handlers *Handlers ) ShuffleSeatBot( c fiber.Ctx , in *shuffleSeatBotIn ) ( err error ) {
 	body := in.seatRequest
@@ -320,6 +349,8 @@ func ( handlers *Handlers ) ShuffleSeatBot( c fiber.Ctx , in *shuffleSeatBotIn )
 // UnshuffleSeatBot puts back the look a bot had before its last shuffle.
 //
 // @route("POST /api/tables/{table_id}/seat/unshuffle", summary="Unshuffle seat bot", tag="Tables",
+//     description="Put back the name, emoji and color a computer player had before its last shuffle.",
+//     mcp="unshuffle_bot_look", call=throughRoute,
 // )
 func ( handlers *Handlers ) UnshuffleSeatBot( c fiber.Ctx , in *unshuffleSeatBotIn ) ( err error ) {
 	body := in.seatRequest
@@ -338,6 +369,9 @@ type botLookRequest struct {
 // SetSeatBotLook picks a bot's emoji and color by hand.
 //
 // @route("POST /api/tables/{table_id}/seat/look", summary="Set seat bot look", tag="Tables",
+//     description="Pick a computer player's emoji and color, from the ones get_profile_options lists. Empty is the "
+//         "plain robot.",
+//     mcp="set_bot_look", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetSeatBotLook( c fiber.Ctx , in *setSeatBotLookIn ) ( err error ) {
 	body := in.botLookRequest
@@ -349,6 +383,8 @@ func ( handlers *Handlers ) SetSeatBotLook( c fiber.Ctx , in *setSeatBotLookIn )
 // RequestTakeover asks the host to let a watcher replace a bot.
 //
 // @route("POST /api/tables/{table_id}/takeover", summary="Request takeover", tag="Tables",
+//     description="Ask the host to let you take over a computer player's seat.",
+//     mcp="request_takeover", call=throughRoute,
 // )
 func ( handlers *Handlers ) RequestTakeover( c fiber.Ctx , in *requestTakeoverIn ) ( err error ) {
 	body := in.seatRequest
@@ -358,6 +394,8 @@ func ( handlers *Handlers ) RequestTakeover( c fiber.Ctx , in *requestTakeoverIn
 }
 
 // @route("POST /api/tables/{table_id}/takeover/cancel", summary="Cancel takeover", tag="Tables",
+//     description="Withdraw your request to take over a seat.",
+//     mcp="cancel_takeover", call=throughRoute,
 // )
 func ( handlers *Handlers ) CancelTakeover( c fiber.Ctx , in *cancelTakeoverIn ) ( err error ) {
 	id := c.Params( "table_id" )
@@ -368,6 +406,9 @@ func ( handlers *Handlers ) CancelTakeover( c fiber.Ctx , in *cancelTakeoverIn )
 // AnswerTakeover is the host's (or an admin's) yes or no.
 //
 // @route("POST /api/tables/{table_id}/takeover/answer", summary="Answer takeover", tag="Tables",
+//     description="Say yes (accept true) or no to user_id, who asked to take over a computer player's seat: the "
+//         "host's or an admin's call.",
+//     mcp="answer_takeover", call=throughRoute,
 // )
 func ( handlers *Handlers ) AnswerTakeover( c fiber.Ctx , in *answerTakeoverIn ) ( err error ) {
 	body := in.answerRequest
@@ -381,6 +422,9 @@ func ( handlers *Handlers ) AnswerTakeover( c fiber.Ctx , in *answerTakeoverIn )
 // table's creator, its host, or an admin.
 //
 // @route("POST /api/tables/{table_id}/restart", summary="Restart table", tag="Tables",
+//     description="Start the game over with the same players, scores back to zero. The call of the table's creator, "
+//         "its host or an admin.",
+//     mcp="restart_table", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) RestartTable( c fiber.Ctx , in *restartTableIn ) ( err error ) {
 	id := c.Params( "table_id" )
@@ -392,6 +436,8 @@ func ( handlers *Handlers ) RestartTable( c fiber.Ctx , in *restartTableIn ) ( e
 // creator, its host, or an admin.
 //
 // @route("POST /api/tables/{table_id}/delete", summary="Delete table", tag="Tables",
+//     description="Remove a table and its game for everyone. The call of the table's creator, its host or an admin.",
+//     mcp="delete_table", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) DeleteTable( c fiber.Ctx , in *deleteTableIn ) ( err error ) {
 	if delete_err := handlers.hub( c ).Delete( c.Params( "table_id" ) , security.UserFrom( c ) , viewerFrom( c ).Admin ); delete_err != nil {
@@ -406,6 +452,8 @@ func ( handlers *Handlers ) DeleteTable( c fiber.Ctx , in *deleteTableIn ) ( err
 // nothing hidden in it: what the game log tab draws.
 //
 // @route("GET /api/tables/{table_id}/record", summary="Get record", tag="Tables",
+//     description="The game so far, hand by hand and trick by trick.",
+//     mcp="get_table_record", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) GetRecord( c fiber.Ctx , in *getRecordIn ) ( err error ) {
 	record , record_err := handlers.hub( c ).Record( c.Params( "table_id" ) )
@@ -426,6 +474,10 @@ type startRequest struct {
 }
 
 // @route("POST /api/tables/{table_id}/start", summary="Start table", tag="Tables",
+//     description="Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, "
+//         "random_dealer draws one, and with neither it is the host. After a finished game this starts a "
+//         "rematch.",
+//     mcp="start_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) StartTable( c fiber.Ctx , in *startTableIn ) ( err error ) {
 	body := in.startRequest
@@ -443,6 +495,8 @@ func ( handlers *Handlers ) StartTable( c fiber.Ctx , in *startTableIn ) ( err e
 }
 
 // @route("POST /api/tables/{table_id}/chat", summary="Chat at table", tag="Tables",
+//     description="Say something in a table's chat.",
+//     mcp="chat_at_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) ChatAtTable( c fiber.Ctx , in *chatAtTableIn ) ( err error ) {
 	body := in.chatRequest
@@ -455,6 +509,8 @@ func ( handlers *Handlers ) ChatAtTable( c fiber.Ctx , in *chatAtTableIn ) ( err
 // lines in a table's chat -- or anyone's, for the owner.
 //
 // @route("POST /api/tables/{table_id}/chat/{seq}/edit", summary="Edit chat at table", tag="Tables",
+//     description="Change the text of a line you wrote in a table's chat.",
+//     mcp="edit_table_chat", call=throughRoute,
 // )
 func ( handlers *Handlers ) EditChatAtTable( c fiber.Ctx , in *editChatAtTableIn ) ( err error ) {
 	body := in.chatRequest
@@ -469,6 +525,8 @@ func ( handlers *Handlers ) EditChatAtTable( c fiber.Ctx , in *editChatAtTableIn
 }
 
 // @route("POST /api/tables/{table_id}/chat/{seq}/delete", summary="Delete chat at table", tag="Tables",
+//     description="Delete a line you wrote in a table's chat.",
+//     mcp="delete_table_chat", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) DeleteChatAtTable( c fiber.Ctx , in *deleteChatAtTableIn ) ( err error ) {
 	seq , ok := chatSeq( c )
@@ -538,6 +596,9 @@ func ( handlers *Handlers ) InviteToSeat( c fiber.Ctx , in *inviteToSeatIn ) ( e
 // table's host may do it as well as anyone allowed to invite.
 //
 // @route("POST /api/tables/{table_id}/assign", summary="Assign seat", tag="Tables",
+//     description="Hold an empty seat for someone who already has an account (list_team has the ids). For the host, "
+//         "and anyone allowed to invite.",
+//     mcp="assign_seat", call=throughRoute,
 // )
 func ( handlers *Handlers ) AssignSeat( c fiber.Ctx , in *assignSeatIn ) ( err error ) {
 	body := in.assignRequest

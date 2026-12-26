@@ -37,6 +37,7 @@ type copyUserDataReply struct {
 //         "and shortcuts are copied only to an account with none of its own. 409 when either account is the "
 //         "owner, an owner seat or a service account; the owner rule applies to both accounts. dry_run says "
 //         "what would be copied and writes nothing.",
+//     mcp="admin_copy_user_data",
 // )
 func ( handlers *Handlers ) copyUserData( c fiber.Ctx , in *copyUserDataRequest ) ( reply *copyUserDataReply , err error ) {
 	options := models.CopyOptions{ OnNameClash: in.OnNameClash , DryRun: in.DryRun }

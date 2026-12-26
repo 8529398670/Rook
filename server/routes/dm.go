@@ -79,6 +79,8 @@ func ( handlers *Handlers ) dmReply( c fiber.Ctx , action_err error ) ( err erro
 }
 
 // @route("POST /api/dm/{user_id}", summary="Send direct message", tag="Direct messages",
+//     description="Send a player a direct message (list_team has the ids).",
+//     mcp="send_direct_message", call=throughRoute,
 // )
 func ( handlers *Handlers ) SendDM( c fiber.Ctx , in *sendDMIn ) ( err error ) {
 	other , ok := dmUser( c )
@@ -93,6 +95,8 @@ func ( handlers *Handlers ) SendDM( c fiber.Ctx , in *sendDMIn ) ( err error ) {
 // OpenDM opens the conversation's tab, starting one if need be.
 //
 // @route("POST /api/dm/{user_id}/open", summary="Open direct message", tag="Direct messages",
+//     description="Open your conversation with a player, starting one if there is none.",
+//     mcp="open_direct_messages", call=throughRoute,
 // )
 func ( handlers *Handlers ) OpenDM( c fiber.Ctx , in *dmUserIn ) ( err error ) {
 	other , ok := dmUser( c )
@@ -107,6 +111,8 @@ func ( handlers *Handlers ) OpenDM( c fiber.Ctx , in *dmUserIn ) ( err error ) {
 // CloseDM closes the conversation's tab; the next message opens it again.
 //
 // @route("POST /api/dm/{user_id}/close", summary="Close direct message", tag="Direct messages",
+//     description="Close a conversation's tab; the next message opens it again and nothing is deleted.",
+//     mcp="close_direct_messages", call=throughRoute,
 // )
 func ( handlers *Handlers ) CloseDM( c fiber.Ctx , in *dmUserIn ) ( err error ) {
 	other , ok := dmUser( c )
@@ -121,6 +127,8 @@ func ( handlers *Handlers ) CloseDM( c fiber.Ctx , in *dmUserIn ) ( err error ) 
 // ReadDM marks the conversation read up to seq.
 //
 // @route("POST /api/dm/{user_id}/read", summary="Mark direct messages read", tag="Direct messages",
+//     description="Mark a conversation read up to the message seq.",
+//     mcp="mark_direct_messages_read", call=throughRoute,
 // )
 func ( handlers *Handlers ) ReadDM( c fiber.Ctx , in *readDMIn ) ( err error ) {
 	other , ok := dmUser( c )
@@ -133,6 +141,8 @@ func ( handlers *Handlers ) ReadDM( c fiber.Ctx , in *readDMIn ) ( err error ) {
 }
 
 // @route("POST /api/dm/{user_id}/{seq}/edit", summary="Edit direct message", tag="Direct messages",
+//     description="Change the text of a direct message you wrote.",
+//     mcp="edit_direct_message", call=throughRoute,
 // )
 func ( handlers *Handlers ) EditDM( c fiber.Ctx , in *dmLineIn ) ( err error ) {
 	other , ok := dmUser( c )
@@ -146,6 +156,8 @@ func ( handlers *Handlers ) EditDM( c fiber.Ctx , in *dmLineIn ) ( err error ) {
 }
 
 // @route("POST /api/dm/{user_id}/{seq}/delete", summary="Delete direct message", tag="Direct messages",
+//     description="Delete a direct message you wrote.",
+//     mcp="delete_direct_message", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) DeleteDM( c fiber.Ctx , in *deleteDMIn ) ( err error ) {
 	other , ok := dmUser( c )
@@ -163,6 +175,9 @@ func ( handlers *Handlers ) DeleteDM( c fiber.Ctx , in *deleteDMIn ) ( err error
 // gets a notice on their global stream.
 //
 // @route("POST /api/invite", summary="Invite player", tag="Direct messages",
+//     description="Hold a seat for a player as your partner or opponent (as), at the waiting table table_id where you "
+//         "sit, or at a new one called name. They get a notice.",
+//     mcp="invite_player", call=throughRoute,
 // )
 func ( handlers *Handlers ) InvitePlayer( c fiber.Ctx , in *invitePlayerIn ) ( err error ) {
 	body := in.playInviteRequest

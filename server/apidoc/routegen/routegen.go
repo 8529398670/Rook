@@ -14,6 +14,8 @@
 //	//     tag="Admin", role=ADMIN, errors=(404,),
 //	//     description="Void an account's live login link without making a new one: a link that went "
 //	//         "somewhere it should not have.",
+//	//     mcp_note="Devices it already signed in stay signed in; admin_revoke_access ends those too.",
+//	//     mcp="admin_cancel_login_link", destructive=True,
 //	// )
 //	func ( handlers *Handlers ) cancelLoginLink( c fiber.Ctx , in *userIDPath ) ( reply *cancelLoginLinkReply , err error )
 //

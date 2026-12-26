@@ -42,6 +42,7 @@ type meReply struct {
 	TwoFactorEnabled   bool                  `json:"two_factor_enabled" jsonschema_extras:"x-feature=two_factor"`
 	Auth               string                `json:"auth"`
 	APIKeysEnabled     bool                  `json:"api_keys_enabled" jsonschema_extras:"x-feature=api_keys"`
+	MCPEnabled         bool                  `json:"mcp_enabled" jsonschema_description:"server.mcp: whether POST /mcp answers." jsonschema_extras:"x-feature=mcp"`
 	InviteLinksEnabled bool                  `json:"invite_links_enabled" jsonschema_description:"Whether invite links are on." jsonschema_extras:"x-feature=invite_links"`
 	LogsEnabled        bool                  `json:"logs_enabled" jsonschema_extras:"x-feature=logs"`
 	LogsUIClicks       bool                  `json:"logs_ui_clicks" jsonschema_extras:"x-feature=logs"`
@@ -58,7 +59,9 @@ type meReply struct {
 	Description        string                `json:"description" jsonschema_description:"app.description. Empty when there is none."`
 	ShowAbout          bool                  `json:"show_about" jsonschema_description:"app.show_about: whether the menu has About." jsonschema_extras:"x-feature=about"`
 	OpenapiURL         string                `json:"openapi_url" jsonschema_description:"Where to read this API's reference: config/api.json in app.repo, or /api/api.json when there is no repo." jsonschema_extras:"x-feature=openapi"`
+	MCPURL             string                `json:"mcp_url" jsonschema_description:"Where to read the MCP reference: config/mcp.json in app.repo, or /api/mcp.json when there is no repo. Only with server.mcp on." jsonschema_extras:"x-feature=mcp"`
 	APIDocURL          string                `json:"api_doc_url" jsonschema_description:"Where to read the API reference as a page for people: config/api.md in app.repo, or /docs/api when there is no repo." jsonschema_extras:"x-feature=openapi"`
+	MCPDocURL          string                `json:"mcp_doc_url" jsonschema_description:"Where to read the MCP tools as a page for people: config/mcp.md in app.repo, or /docs/mcp when there is no repo." jsonschema_extras:"x-feature=mcp"`
 	Themes             []models.Theme        `json:"themes" jsonschema:"nullable" jsonschema_description:"Your themes (see the Theme schema): your own list, else the app's defaults, else null for the built-in ones." jsonschema_extras:"x-feature=appearance"`
 	ThemesCustom       bool                  `json:"themes_custom" jsonschema_description:"Whether you have your own list rather than following the defaults." jsonschema_extras:"x-feature=appearance"`
 	ThemesBuiltIns     int                   `json:"themes_builtins" jsonschema_description:"Which built-in themes that list has seen (see builtins on POST /api/account/themes)." jsonschema_extras:"x-feature=appearance"`
@@ -122,6 +125,7 @@ func ( meKey ) APIName() ( name string ) { name = "MeKey"; return }
 //     tag="Account",
 //     description="The account this API key belongs to, the role it acts with (role -- never higher than "
 //         "the key's own scope), and the account's own role.",
+//     mcp="whoami", read_only=True,
 // )
 func ( handlers *Handlers ) getMe( c fiber.Ctx , in *apidoc.None ) ( reply *meReply , err error ) {
 	actor := security.ActorFrom( c )
@@ -157,7 +161,9 @@ func ( handlers *Handlers ) getMe( c fiber.Ctx , in *apidoc.None ) ( reply *meRe
 		Description:        cfg.Description,
 		ShowAbout:          cfg.ShowAbout,
 		OpenapiURL:         handlers.openAPIURL(),
+		MCPURL:             handlers.mcpURL(),
 		APIDocURL:          handlers.apiDocURL(),
+		MCPDocURL:          handlers.mcpDocURL(),
 		Themes:             themes,
 		ThemesCustom:       themes_custom,
 		ThemesBuiltIns:     themes_builtins,
@@ -167,6 +173,7 @@ func ( handlers *Handlers ) getMe( c fiber.Ctx , in *apidoc.None ) ( reply *meRe
 		TwoFactorEnabled:   cfg.TwoFactorEnabled,
 		Auth:               actor.Method(),
 		APIKeysEnabled:     cfg.APIKeysEnabled,
+		MCPEnabled:         cfg.MCPEnabled,
 		InviteLinksEnabled: handlers.inviteLinksOn(),
 		// Whether track.js sends anything, and whether it sends clicks.
 		LogsEnabled:        handlers.Logs.Enabled(),
@@ -257,6 +264,7 @@ type renameAccountRequest struct {
 //     description="Change your own display name (1-80 characters). expect, when given, is the name you "
 //         "think it has now; if someone changed it meanwhile the rename is refused with the current name, "
 //         "so nothing is overwritten unseen.",
+//     mcp="rename_account",
 // )
 func ( handlers *Handlers ) renameAccount( c fiber.Ctx , in *renameAccountRequest ) ( reply *renameUserReply , err error ) {
 	if models.ValidDisplayName( in.DisplayName ) == false {
@@ -338,6 +346,12 @@ func ( handlers *Handlers ) setPin( c fiber.Ctx , in *pinRequest ) ( reply *pinR
 //     description="A link that signs your own account in on a browser or another device. An API key may "
 //         "ask only if your account let it, from a browser session (POST /api/keys/{key_id}/sign-in); "
 //         "its link works once, for at most 15 minutes.",
+//     mcp_note="Only works if this key was allowed to make sign-in links, on the API keys card. Answers "
+//         "with login_url (open it to sign in; it works once, for at most 15 minutes), expires_at and "
+//         "max_uses. Any older link the account could still use stops working; its signed-in devices "
+//         "stay signed in. Revoking or deleting this API key voids the link while it is unused, and signs "
+//         "out every device it signed in.",
+//     mcp="create_my_login_link", call=withLoginLinkURL,
 // )
 func ( handlers *Handlers ) createMyLoginLink( c fiber.Ctx , in *models.LoginLinkRequest ) ( reply *loginLinkReply , err error ) {
 	actor := security.ActorFrom( c )
@@ -368,6 +382,7 @@ func ( handlers *Handlers ) createMyLoginLink( c fiber.Ctx , in *models.LoginLin
 //     tag="Account",
 //     description="Void your account's live login link without making a new one. Devices it already signed "
 //         "in stay signed in. Answers with removed: 0 or 1.",
+//     mcp="cancel_my_login_link", destructive=True,
 // )
 func ( handlers *Handlers ) cancelMyLoginLink( c fiber.Ctx , in *apidoc.None ) ( reply *cancelLoginLinkReply , err error ) {
 	user_id := security.UserFrom( c ).ID
@@ -412,3 +427,12 @@ func ( handlers *Handlers ) openAPIURL() ( result string ) {
 	return
 }
 
+// mcpURL is where the MCP reference is read: config/mcp.json in app.repo when
+// that is set, else this server's own copy, which needs the same sign-in.
+func ( handlers *Handlers ) mcpURL() ( result string ) {
+	result = handlers.cfg().RepoFile( "config/mcp.json" )
+	if result == "" {
+		result = "/api/mcp.json"
+	}
+	return
+}

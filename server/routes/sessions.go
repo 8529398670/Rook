@@ -70,6 +70,7 @@ func currentSessionID( c fiber.Ctx ) ( result string ) {
 //     description="Where your account is signed in, a page at a time: id, when it started and was last "
 //         "seen, the browser, and the name you gave it. Through an API key no device is current. next is "
 //         "the offset of the following page, or null on the last one.",
+//     mcp="list_my_sessions", read_only=True,
 // )
 func ( handlers *Handlers ) listMySessions( c fiber.Ctx , in *Page ) ( reply *sessionsReply , err error ) {
 	actor := security.ActorFrom( c )
@@ -138,6 +139,7 @@ type userSessionsRequest struct {
 //     description="Where an account is signed in: every session, with when it started and was last seen. "
 //         "Addresses are shown to the owner and service accounts only. Nobody sees the owner's, and only the "
 //         "owner sees another admin's.",
+//     mcp="admin_list_user_sessions", read_only=True,
 // )
 func ( handlers *Handlers ) listUserSessions( c fiber.Ctx , in *userSessionsRequest ) ( reply *sessionsReply , err error ) {
 	shows_ip , refused := handlers.sessionsTarget( c , in.UserID )
@@ -173,6 +175,8 @@ type userSessionRequest struct {
 // @route("POST /api/admin/users/{user_id}/sessions/{session_id}/revoke", summary="Sign out one of an account's devices",
 //     bulk=True,
 //     tag="Admin", role=ADMIN, feature="sessions", errors=(404,),
+//     mcp_note="End one of an account's sessions, rather than all of them with admin_revoke_access.",
+//     mcp="admin_revoke_user_session", destructive=True,
 // )
 func ( handlers *Handlers ) revokeUserSession( c fiber.Ctx , in *userSessionRequest ) ( reply *okReply , err error ) {
 	if _ , refused := handlers.sessionsTarget( c , in.UserID ); refused != nil {
@@ -215,6 +219,7 @@ type labelSessionReply struct {
 //     tag="Account", feature="sessions", errors=(404, 409),
 //     description="Give one of your devices a name (at most 80 characters; empty clears it). expect, when "
 //         "given, is the name you think it has now.",
+//     mcp="label_my_session",
 // )
 func ( handlers *Handlers ) labelMySession( c fiber.Ctx , in *labelSessionRequest ) ( reply *labelSessionReply , err error ) {
 	if models.ValidSessionLabel( in.Label ) == false {
@@ -247,6 +252,7 @@ func ( handlers *Handlers ) labelMySession( c fiber.Ctx , in *labelSessionReques
 //     bulk=True,
 //     tag="Account", feature="sessions", errors=(404,),
 //     description="End one of your signed-in sessions; that browser has to sign in again.",
+//     mcp="revoke_my_session", destructive=True,
 // )
 func ( handlers *Handlers ) revokeMySession( c fiber.Ctx , in *sessionIDPath ) ( reply *okReply , err error ) {
 	if in.SessionID != "" && in.SessionID == currentSessionID( c ) {
@@ -277,6 +283,11 @@ type removedReply struct {
 //
 // @route("POST /api/account/sessions/revoke-others", summary="Sign out every other device",
 //     tag="Account", feature="sessions",
+//     mcp_title="Sign out all your devices",
+//     mcp_description="End every session your account has: through an API key there is no current device "
+//         "to keep, so every browser signs in again. API keys keep working. Answers with how many were "
+//         "removed.",
+//     mcp="revoke_my_other_sessions", destructive=True,
 // )
 func ( handlers *Handlers ) revokeMyOtherSessions( c fiber.Ctx , in *apidoc.None ) ( reply *removedReply , err error ) {
 	removed , err := models.RevokeOtherSessions( handlers.store( c ) , security.UserFrom( c ).ID , currentSessionID( c ) )

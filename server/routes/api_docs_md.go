@@ -35,6 +35,26 @@ func ( handlers *Handlers ) apiDocURL() ( result string ) {
 	return
 }
 
+// getMCPDoc hands out config/mcp.md, the MCP tools as tables for people.
+// Signed-in callers only, like mcp.json.
+//
+// @route("GET /api/mcp.md", summary="The MCP tools as Markdown tables for people",
+//     tag="Monitoring", feature="mcp", errors=(404,), reply_type="text/markdown",
+//     mcp_http="The MCP reference itself, for people; tools/list gives the same list.",
+// )
+func ( handlers *Handlers ) getMCPDoc( c fiber.Ctx , in *apidoc.None ) ( err error ) {
+	err = handlers.sendMarkdown( c , handlers.MCPDoc )
+	return
+}
+
+// mcpDocURL is the same as apiDocURL, for config/mcp.md.
+func ( handlers *Handlers ) mcpDocURL() ( result string ) {
+	result = handlers.cfg().RepoFile( "config/mcp.md" )
+	if result == "" {
+		result = "/docs/mcp"
+	}
+	return
+}
 
 func ( handlers *Handlers ) sendMarkdown( c fiber.Ctx , body []byte ) ( err error ) {
 	if len( body ) == 0 {

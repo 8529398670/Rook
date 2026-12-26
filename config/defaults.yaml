@@ -157,6 +157,11 @@ server:
   # [restart]
   control_socket: true
 
+  # POST /mcp: the Model Context Protocol, so an agent (Claude Code, any MCP
+  # client that can send a header) can use this app with an API key, at that
+  # key's role. Only keys are accepted there, never a browser session. Needs
+  # auth.api_keys; false makes /mcp answer 404. [live]
+  mcp: true
 
 
   # One line at the top of every signed-in page: planned downtime, say. Empty

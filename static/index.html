@@ -680,6 +680,67 @@
           </div>
         </div>
 
+        <!-- MCP (js/mcp.js): the API keys again, set up for an agent. Pick the
+             client, make a key, and the setup to paste comes back with the key
+             already in it. -->
+        <div class="card" id="mcp-panel" hidden data-sign-in>
+          <h2 data-i18n="mcp.heading"></h2>
+          <p class="muted" data-i18n="mcp.description"></p>
+          <p id="mcp-spec-line" class="muted" hidden>
+            <span data-i18n="mcp.spec_text"></span>
+            <a id="mcp-spec-link" target="_blank" rel="noopener noreferrer" data-i18n="mcp.spec_link"></a>
+            <span id="mcp-doc-part" hidden>&middot;
+              <a id="mcp-doc-link" target="_blank" rel="noopener noreferrer" data-i18n="mcp.doc_link"></a>
+            </span>
+          </p>
+
+          <span class="field-label" data-i18n="mcp.endpoint_label"></span>
+          <div class="copy-box">
+            <code id="mcp-endpoint"></code>
+            <button id="mcp-endpoint-copy" type="button" class="secondary small" data-i18n="mcp.copy_button"></button>
+            <span id="mcp-endpoint-copied" class="muted" data-i18n="api_keys.copied_notice" hidden></span>
+          </div>
+
+          <span class="field-label" data-i18n="mcp.client_label"></span>
+          <div class="segmented mcp-clients" role="radiogroup" data-i18n-attr="aria-label:mcp.client_label">
+            <button type="button" role="radio" aria-checked="true" data-mcp-client="claude_code" data-i18n="mcp.client_claude_code"></button>
+            <button type="button" role="radio" aria-checked="false" data-mcp-client="claude_desktop" data-i18n="mcp.client_claude_desktop"></button>
+            <button type="button" role="radio" aria-checked="false" data-mcp-client="json" data-i18n="mcp.client_json"></button>
+          </div>
+
+          <form id="mcp-key-form" autocomplete="off" data-write>
+            <div class="field">
+              <label for="mcp-key-name" data-i18n="mcp.name_label"></label>
+              <input id="mcp-key-name" name="name" maxlength="80" required />
+            </div>
+            <div class="field" id="mcp-key-role-field" hidden>
+              <label for="mcp-key-role" data-i18n="api_keys.role_label"></label>
+              <select id="mcp-key-role" name="role">
+                <option value="user" data-i18n="api_keys.role_user"></option>
+                <option value="admin" data-i18n="api_keys.role_admin"></option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mcp-key-days" data-i18n="api_keys.days_label"></label>
+              <input id="mcp-key-days" name="expires_in_days" type="number" min="0" max="3650" inputmode="numeric"
+                     data-i18n-attr="placeholder:api_keys.days_placeholder" />
+            </div>
+            <button type="submit" data-i18n="mcp.create_button"></button>
+          </form>
+
+          <div id="mcp-key-notice" class="notice notice-link" hidden>
+            <button id="mcp-key-forget" type="button" class="icon-button box-close" data-i18n-attr="aria-label:mcp.forget_label,title:mcp.forget_label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+            <p id="mcp-key-notice-text"></p>
+          </div>
+
+          <p id="mcp-hint" class="muted"></p>
+          <div class="copy-box">
+            <pre class="mcp-snippet"><code id="mcp-snippet"></code></pre>
+            <button id="mcp-snippet-copy" type="button" class="secondary small" data-i18n="mcp.copy_button"></button>
+            <span id="mcp-snippet-copied" class="muted" data-i18n="api_keys.copied_notice" hidden></span>
+          </div>
+        </div>
+
         <!-- View links (js/view_links.js): this account shown read-only to
              whoever holds the link, with no sign-in. -->
         <div class="card" id="view-links-card" hidden data-sign-in>
@@ -1643,6 +1704,7 @@
   <script src="/js/settings.js"></script>
   <script src="/js/profile.js"></script>
   <script src="/js/portal.js"></script>
+  <script src="/js/mcp.js"></script>
   <script src="/js/sessions.js"></script>
   <script src="/js/view_links.js"></script>
   <script src="/js/mirrors.js"></script>

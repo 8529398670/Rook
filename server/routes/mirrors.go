@@ -58,6 +58,7 @@ type deleteMirrorReply struct {
 //         "through a mirror are never mirrored onward. The parts are copy-from's (themes and shortcuts are "
 //         "not mirrored); the refusals are copy-from's, plus 409 when the two accounts already have a "
 //         "mirror. The first sync runs now, and the reply carries its report.",
+//     mcp="admin_create_mirror",
 // )
 func ( handlers *Handlers ) createMirror( c fiber.Ctx , in *createMirrorRequest ) ( reply *mirrorReply , err error ) {
 	mirror , create_err := models.CreateMirror( handlers.store( c ) , in.FromUserID , in.ToUserID , in.TwoWay , in.OnNameClash , security.UserFrom( c ).ID )
@@ -73,6 +74,7 @@ func ( handlers *Handlers ) createMirror( c fiber.Ctx , in *createMirrorRequest 
 //     tag="Admin", role=ADMIN,
 //     description="Every mirror, or with user_id only those that account is on, with each one's last sync, "
 //         "its report and any error.",
+//     mcp="admin_list_mirrors",
 // )
 func ( handlers *Handlers ) listMirrors( c fiber.Ctx , in *listMirrorsRequest ) ( reply *mirrorsReply , err error ) {
 	mirrors , err := models.ListMirrors( handlers.store( c ) , in.UserID )
@@ -87,6 +89,7 @@ func ( handlers *Handlers ) listMirrors( c fiber.Ctx , in *listMirrorsRequest ) 
 //     tag="Admin", role=ADMIN, errors=(404,409),
 //     description="Runs the mirror's sync now and answers with it; the sync also runs on its own every 30 "
 //         "seconds or so.",
+//     mcp="admin_sync_mirror",
 // )
 func ( handlers *Handlers ) syncMirror( c fiber.Ctx , in *mirrorIDPath ) ( reply *mirrorReply , err error ) {
 	mirror , sync_err := models.SyncMirror( handlers.store( c ) , in.MirrorID )
@@ -101,6 +104,7 @@ func ( handlers *Handlers ) syncMirror( c fiber.Ctx , in *mirrorIDPath ) ( reply
 //     tag="Admin", role=ADMIN, errors=(404,),
 //     description="The mirror stops. Its copies stay, as ordinary records of the account they are in, "
 //         "unless remove_copies is true.",
+//     mcp="admin_delete_mirror", destructive=True,
 // )
 func ( handlers *Handlers ) deleteMirror( c fiber.Ctx , in *deleteMirrorRequest ) ( reply *deleteMirrorReply , err error ) {
 	mirror , removed , delete_err := models.DeleteMirror( handlers.store( c ) , in.MirrorID , in.RemoveCopies , security.UserFrom( c ).ID )

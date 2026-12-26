@@ -332,6 +332,13 @@ type setTablePowersIn struct {
 	tablePowersRequest
 }
 
+// listGamesIn declares the paging ListGames reads from the query itself, which
+// falls back to its defaults on anything out of range.
+type listGamesIn struct {
+	Offset string `json:"offset,omitempty" query:"offset" jsonschema_description:"Games to skip, as a number. Default 0."`
+	Limit  string `json:"limit,omitempty" query:"limit" jsonschema_description:"Games to return, as a number."`
+}
+
 type getGameIn struct {
 	pathGameID
 }

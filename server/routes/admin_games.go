@@ -59,6 +59,9 @@ type setCanHintRequest struct {
 }
 
 // @route("GET /api/tables/{table_id}/history", summary="Get history", tag="Tables", use=[handlers.RequireRewind],
+//     description="The moves of a table's game, to step through with undo_move, redo_move and reset_table_to. For an "
+//         "admin, or a player allowed to undo at a table that allows it.",
+//     mcp="get_table_history", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) GetHistory( c fiber.Ctx , in *getHistoryIn ) ( err error ) {
 	history , history_err := handlers.hub( c ).History( c.Params( "table_id" ) )
@@ -83,6 +86,8 @@ func ( handlers *Handlers ) historyStep( c fiber.Ctx , step func( id string ) er
 }
 
 // @route("POST /api/tables/{table_id}/undo", summary="Undo", tag="Tables", use=[handlers.RequireRewind],
+//     description="Take the last move back. The game is held until resume_table.",
+//     mcp="undo_move", call=throughRoute,
 // )
 func ( handlers *Handlers ) Undo( c fiber.Ctx , in *undoIn ) ( err error ) {
 	err = handlers.historyStep( c , handlers.hub( c ).Undo )
@@ -90,6 +95,8 @@ func ( handlers *Handlers ) Undo( c fiber.Ctx , in *undoIn ) ( err error ) {
 }
 
 // @route("POST /api/tables/{table_id}/redo", summary="Redo", tag="Tables", use=[handlers.RequireRewind],
+//     description="Play the next undone move again.",
+//     mcp="redo_move", call=throughRoute,
 // )
 func ( handlers *Handlers ) Redo( c fiber.Ctx , in *redoIn ) ( err error ) {
 	err = handlers.historyStep( c , handlers.hub( c ).Redo )
@@ -97,6 +104,8 @@ func ( handlers *Handlers ) Redo( c fiber.Ctx , in *redoIn ) ( err error ) {
 }
 
 // @route("POST /api/tables/{table_id}/resume", summary="Resume", tag="Tables", use=[handlers.RequireRewind],
+//     description="Let a held game go on from the move it stands at.",
+//     mcp="resume_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) Resume( c fiber.Ctx , in *resumeIn ) ( err error ) {
 	err = handlers.historyStep( c , handlers.hub( c ).Resume )
@@ -104,6 +113,8 @@ func ( handlers *Handlers ) Resume( c fiber.Ctx , in *resumeIn ) ( err error ) {
 }
 
 // @route("POST /api/tables/{table_id}/reset", summary="Reset to", tag="Tables", use=[handlers.RequireRewind],
+//     description="Put the game back to how it stood after its first `to` moves. It is held until resume_table.",
+//     mcp="reset_table_to", call=throughRoute,
 // )
 func ( handlers *Handlers ) ResetTo( c fiber.Ctx , in *resetToIn ) ( err error ) {
 	body := in.resetRequest
@@ -113,6 +124,8 @@ func ( handlers *Handlers ) ResetTo( c fiber.Ctx , in *resetToIn ) ( err error )
 }
 
 // @route("POST /api/tables/{table_id}/observers", summary="Set table observers", tag="Tables", role=ADMIN,
+//     description="Whether people watching this table may see every hand.",
+//     mcp="admin_set_table_observers", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetTableObservers( c fiber.Ctx , in *setTableObserversIn ) ( err error ) {
 	body := in.observersRequest
@@ -130,6 +143,9 @@ func ( handlers *Handlers ) SetTableObservers( c fiber.Ctx , in *setTableObserve
 // default.
 //
 // @route("POST /api/tables/{table_id}/trick-pause", summary="Set table trick pause", tag="Tables",
+//     description="How long a finished trick stays on this table, in milliseconds: 500, 800, 1100, 1500, 2000, 2500, "
+//         "3000, 4000 or 5000, or 0 for the app's default.",
+//     mcp="set_table_trick_pause", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetTableTrickPause( c fiber.Ctx , in *setTableTrickPauseIn ) ( err error ) {
 	body := in.trickPauseRequest
@@ -147,6 +163,9 @@ func ( handlers *Handlers ) SetTableTrickPause( c fiber.Ctx , in *setTableTrickP
 // Fields left out stay as they are.
 //
 // @route("POST /api/tables/{table_id}/powers", summary="Set table powers", tag="Tables",
+//     description="Allow or stop reshuffles, hints and undo at this table. Players still need the power on their "
+//         "account; what is left out stays as it is. For the table's creator, its host or an admin.",
+//     mcp="set_table_powers", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetTablePowers( c fiber.Ctx , in *setTablePowersIn ) ( err error ) {
 	body := in.tablePowersRequest
@@ -178,14 +197,18 @@ func ( handlers *Handlers ) settingsResult( c fiber.Ctx ) ( err error ) {
 	return
 }
 
-// @route("GET /api/admin/settings", summary="Get settings", tag="Admin", role=ADMIN, use=[handlers.Guard.RequireInstanceAdmin],
+// @route("GET /api/admin/settings", summary="Get settings", tag="Admin", role=INSTANCE_ADMIN,
+//     description="The game settings for the whole app: chat, watching, house rules and what a new account starts "
+//         "with. For the owner and instance admins.",
 // )
 func ( handlers *Handlers ) GetSettings( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	err = handlers.settingsResult( c )
 	return
 }
 
-// @route("POST /api/admin/settings", summary="Save settings", tag="Admin", role=ADMIN, use=[handlers.Guard.RequireInstanceAdmin],
+// @route("POST /api/admin/settings", summary="Save settings", tag="Admin", role=INSTANCE_ADMIN,
+//     description="Replace every game setting: read them, change what you want and send them all back. For "
+//         "the owner and instance admins.",
 // )
 func ( handlers *Handlers ) SaveSettings( c fiber.Ctx , in *saveSettingsIn ) ( err error ) {
 	body := in.settingsRequest
@@ -212,6 +235,8 @@ func ( handlers *Handlers ) SaveSettings( c fiber.Ctx , in *saveSettingsIn ) ( e
 }
 
 // @route("POST /api/admin/users/{user_id}/can-hint", summary="Set user can hint", tag="Admin", role=ADMIN, use=[handlers.RequireAccountAdmin],
+//     description="Let a player use hints, or stop them.",
+//     mcp="admin_set_user_can_hint", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetUserCanHint( c fiber.Ctx , in *setUserCanHintIn ) ( err error ) {
 	body := in.setCanHintRequest
@@ -233,6 +258,8 @@ func ( handlers *Handlers ) SetUserCanHint( c fiber.Ctx , in *setUserCanHintIn )
 // or go at once.
 //
 // @route("POST /api/admin/users/{user_id}/can-undo", summary="Set user can undo", tag="Admin", role=ADMIN, use=[handlers.RequireAccountAdmin],
+//     description="Let a player step through the moves of the games they sit in, or stop them.",
+//     mcp="admin_set_user_can_undo", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetUserCanUndo( c fiber.Ctx , in *setUserCanUndoIn ) ( err error ) {
 	body := in.setCanUndoRequest
@@ -254,6 +281,8 @@ func ( handlers *Handlers ) SetUserCanUndo( c fiber.Ctx , in *setUserCanUndoIn )
 // they bid. Their open tables are refreshed so the button appears or goes.
 //
 // @route("POST /api/admin/users/{user_id}/can-reshuffle", summary="Set user can reshuffle", tag="Admin", role=ADMIN, use=[handlers.RequireAccountAdmin],
+//     description="Let a player deal a hand again before they bid, or stop them.",
+//     mcp="admin_set_user_can_reshuffle", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetUserCanReshuffle( c fiber.Ctx , in *setUserCanReshuffleIn ) ( err error ) {
 	body := in.setCanReshuffleRequest

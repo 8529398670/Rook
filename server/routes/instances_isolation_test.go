@@ -88,6 +88,7 @@ func newWalkFixture( t *testing.T ) ( walk *walkFixture ) {
 		CookieName:       "session",
 		APIKeysEnabled:   true,
 		PortalEnabled:    true,
+		MCPEnabled:       true,
 		TwoFactorEnabled: true,
 		InviteLinksEnabled: true,
 		SessionTTL:       time.Hour,
@@ -107,6 +108,8 @@ func newWalkFixture( t *testing.T ) ( walk *walkFixture ) {
 	handlers.Jobs = jobs.New( manager.Control() , nil )
 	handlers.OpenAPI = readConfig( t , "api.json" )
 	handlers.APIDoc = readConfig( t , "api.md" )
+	handlers.MCPManifest = readConfig( t , "mcp.json" )
+	handlers.MCPDoc = readConfig( t , "mcp.md" )
 	app := fiber.New()
 	app.Use( checkReplies( t ) )
 	handlers.Register( app )
@@ -411,6 +414,30 @@ func TestEveryRouteKeepsInstancesApart( t *testing.T ) {
 		}
 	}
 
+	for _ , raw := range loadJSON( t , "mcp.json" )[ "tools" ].( []any ) {
+		tool := raw.( map[ string ]any )
+		name := tool[ "name" ].( string )
+		schema , _ := tool[ "inputSchema" ].( map[ string ]any )
+		for _ , value := range walk.values {
+			arguments , _ := json.Marshal( fill( schema , value ) )
+			for _ , person := range walk.people {
+				walk.ready( t )
+				body := map[ string ]any{}
+				json.Unmarshal( []byte( callTool( name , string( arguments ) ) ) , &body )
+				status , answer := walk.call( t , person , true , http.MethodPost , "/mcp" , body )
+				calls++
+				what := "tool " + name + "(" + string( arguments ) + ") as the " + person.label
+				walk.check( t , what , string( arguments ) , "" , status , answer )
+				if walk.isOthers( value ) && strings.Contains( answer , `"isError":false` ) && strings.Contains( string( arguments ) , value ) {
+					// A tool given only B's id must fail: nothing in A has it.
+					if strings.Contains( answer , `"removed":0` ) == false && strings.Contains( answer , `\"removed\":0` ) == false {
+						t.Errorf( "%s: succeeded on B's id: %.300s" , what , answer )
+					}
+				}
+				walk.dirty = true
+			}
+		}
+	}
 
 	if after := fingerprint( t , other_dir ); after != before { t.Fatalf( "B's database or files changed during the walk (%d calls)" , calls ) }
 	t.Logf( "%d calls, %d routes" , calls , len( operations ) )

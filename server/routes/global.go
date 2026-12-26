@@ -22,6 +22,8 @@ type globalChatRequest struct {
 }
 
 // @route("GET /api/global", summary="Get global", tag="Global chat",
+//     description="The chat everyone shares, who is online, your direct messages and your invitations.",
+//     mcp="get_global", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) GetGlobal( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	err = c.JSON( handlers.hub( c ).GlobalFor( security.UserFrom( c ).ID ) )
@@ -29,6 +31,7 @@ func ( handlers *Handlers ) GetGlobal( c fiber.Ctx , in *apidoc.None ) ( err err
 }
 
 // @route("GET /api/global/events", summary="Global events", tag="Global chat",
+//     mcp_http="A stream of events, which an MCP reply cannot carry; get_global gives the same picture.",
 // )
 func ( handlers *Handlers ) GlobalEvents( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	user_id := security.UserFrom( c ).ID
@@ -53,6 +56,8 @@ func ( handlers *Handlers ) GlobalEvents( c fiber.Ctx , in *apidoc.None ) ( err 
 }
 
 // @route("POST /api/global/chat", summary="Global chat", tag="Global chat",
+//     description="Say something in the chat everyone shares.",
+//     mcp="send_global_chat", call=throughRoute,
 // )
 func ( handlers *Handlers ) GlobalChat( c fiber.Ctx , in *globalChatIn ) ( err error ) {
 	body := in.globalChatRequest
@@ -75,6 +80,8 @@ func chatSeq( c fiber.Ctx ) ( seq int , ok bool ) {
 // or anyone's for the owner.
 //
 // @route("POST /api/global/chat/{seq}/edit", summary="Edit global chat", tag="Global chat",
+//     description="Change the text of a line you wrote in the shared chat.",
+//     mcp="edit_global_chat", call=throughRoute,
 // )
 func ( handlers *Handlers ) EditGlobalChat( c fiber.Ctx , in *editGlobalChatIn ) ( err error ) {
 	body := in.globalChatRequest
@@ -92,6 +99,8 @@ func ( handlers *Handlers ) EditGlobalChat( c fiber.Ctx , in *editGlobalChatIn )
 }
 
 // @route("POST /api/global/chat/{seq}/delete", summary="Delete global chat", tag="Global chat",
+//     description="Delete a line you wrote in the shared chat.",
+//     mcp="delete_global_chat", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) DeleteGlobalChat( c fiber.Ctx , in *deleteGlobalChatIn ) ( err error ) {
 	seq , ok := chatSeq( c )
@@ -112,6 +121,7 @@ func ( handlers *Handlers ) DeleteGlobalChat( c fiber.Ctx , in *deleteGlobalChat
 // minute.
 //
 // @route("POST /api/activity", summary="Report activity", tag="Global chat",
+//     mcp_http="An open page's sign that someone is at it; an agent has none to give.",
 // )
 func ( handlers *Handlers ) Activity( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	handlers.hub( c ).Touch( security.UserFrom( c ).ID )
@@ -124,6 +134,8 @@ func ( handlers *Handlers ) Activity( c fiber.Ctx , in *apidoc.None ) ( err erro
 // minutes).
 //
 // @route("GET /api/players/{user_id}/presence", summary="Player presence", tag="Global chat",
+//     description="Whether a player is online, and whether and since when they have been idle.",
+//     mcp="get_player_presence", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) PlayerPresence( c fiber.Ctx , in *dmUserIn ) ( err error ) {
 	other , ok := dmUser( c )

@@ -103,6 +103,7 @@ type listInviteLinksReply struct {
 //     description="Group invite links, a page at a time: label, places used and left, expiry, and whether "
 //         "each still works. The links themselves are never shown again after creation. next is the offset "
 //         "of the following page, or null on the last one.",
+//     mcp="admin_list_invite_links", read_only=True, enabled=handlers.inviteLinksOn,
 // )
 func ( handlers *Handlers ) listInviteLinks( c fiber.Ctx , in *listInviteLinksRequest ) ( reply *listInviteLinksReply , err error ) {
 	links , err := models.ListInviteLinks( handlers.store( c ) )
@@ -138,6 +139,9 @@ type createdInviteLinkReply struct {
 //     tag="Invite links", role=ADMIN, feature="invite_links", status=201,
 //     description="One link for a group: each person who opens it joins as a new account with role (user, "
 //         "the default, or viewer), up to max_uses people, for days days.",
+//     mcp_note="Answers with join_url (shown only now) and the link's details. Revoking or deleting this "
+//         "API key switches the link off.",
+//     mcp="admin_create_invite_link", enabled=handlers.inviteLinksOn, call=withJoinURL,
 // )
 func ( handlers *Handlers ) createInviteLink( c fiber.Ctx , in *inviteLinkRequest ) ( reply *createdInviteLinkReply , err error ) {
 	if handlers.inviteLinksOff( c ) {
@@ -182,6 +186,7 @@ type renameInviteReply struct {
 //     tag="Invite links", role=ADMIN, feature="invite_links", errors=(409,),
 //     description="Change the label people see on an invite link's join page (1-80 characters). expect, "
 //         "when given, is the label you think it has now.",
+//     mcp="admin_rename_invite_link", enabled=handlers.inviteLinksOn,
 // )
 func ( handlers *Handlers ) renameInviteLink( c fiber.Ctx , in *renameInviteRequest ) ( reply *renameInviteReply , err error ) {
 	if models.ValidInviteLabel( in.Label ) == false {
@@ -224,6 +229,7 @@ type inviteLimitsRequest struct {
 //     description="Set how many people the link may take in (never fewer than have joined) and, when days "
 //         "is given, a new expiry counted from now. The link then counts as this key's: revoking the key "
 //         "switches it off.",
+//     mcp="admin_set_invite_link_limits", enabled=handlers.inviteLinksOn,
 // )
 func ( handlers *Handlers ) setInviteLinkLimits( c fiber.Ctx , in *inviteLimitsRequest ) ( reply *inviteLinkRow , err error ) {
 	if models.ValidInviteLimits( in.MaxUses , in.Days ) == false {
@@ -256,6 +262,9 @@ func ( handlers *Handlers ) setInviteLinkLimits( c fiber.Ctx , in *inviteLimitsR
 // @route("POST /api/admin/invite-links/{link_id}/switch-on", summary="Switch an invite link back on",
 //     bulk=True,
 //     tag="Invite links", role=ADMIN, feature="invite_links",
+//     mcp_note="Undo admin_revoke_invite_link: anyone still holding the link can use it again. The link "
+//         "then counts as this key's: revoking the key switches it off.",
+//     mcp="admin_switch_on_invite_link", enabled=handlers.inviteLinksOn,
 // )
 func ( handlers *Handlers ) switchOnInviteLink( c fiber.Ctx , in *linkIDPath ) ( reply *inviteLinkRow , err error ) {
 	link , switch_err := models.SwitchOnInviteLink( handlers.store( c ) , in.LinkID , security.ActorFrom( c ).LineageKey() )
@@ -280,6 +289,7 @@ func ( handlers *Handlers ) switchOnInviteLink( c fiber.Ctx , in *linkIDPath ) (
 //     tag="Invite links", role=ADMIN, feature="invite_links",
 //     description="Stop an invite link from letting anyone else join or sign in through it. Accounts it "
 //         "already made keep working. Cannot be switched back on.",
+//     mcp="admin_revoke_invite_link", destructive=True, enabled=handlers.inviteLinksOn,
 // )
 func ( handlers *Handlers ) revokeInviteLink( c fiber.Ctx , in *linkIDPath ) ( reply *okReply , err error ) {
 	if models.RevokeInviteLink( handlers.store( c ) , in.LinkID ) != nil {
@@ -299,6 +309,8 @@ func ( handlers *Handlers ) revokeInviteLink( c fiber.Ctx , in *linkIDPath ) ( r
 //     bulk=True,
 //     tag="Invite links", role=ADMIN, feature="invite_links",
 //     description="Take an invite link off the list and stop it working. The accounts it made stay.",
+//     mcp_note="admin_restore_invite_link undoes it for a few minutes.",
+//     mcp="admin_delete_invite_link", destructive=True, enabled=handlers.inviteLinksOn,
 // )
 func ( handlers *Handlers ) deleteInviteLink( c fiber.Ctx , in *linkIDPath ) ( reply *okReply , err error ) {
 	if models.DeleteInviteLink( handlers.store( c ) , in.LinkID , security.UserFrom( c ).ID ) != nil {
@@ -318,6 +330,7 @@ func ( handlers *Handlers ) deleteInviteLink( c fiber.Ctx , in *linkIDPath ) ( r
 //     tag="Invite links", role=ADMIN, feature="invite_links", errors=(409,),
 //     description="Bring back an invite link deleted in the last few minutes, working as before. The link "
 //         "then counts as this key's: revoking the key switches it off.",
+//     mcp="admin_restore_invite_link", enabled=handlers.inviteLinksOn,
 // )
 func ( handlers *Handlers ) restoreInviteLink( c fiber.Ctx , in *linkIDPath ) ( reply *inviteLinkRow , err error ) {
 	actor := security.ActorFrom( c )

@@ -19,6 +19,7 @@ import (
 
 	config "rook/server/config"
 	logs "rook/server/logs"
+	security "rook/server/security"
 )
 
 // robotsPolicy keeps every response out of search results.
@@ -220,6 +221,11 @@ func RateLimit( settings *config.Holder , logger *logs.Logger ) ( handler fiber.
 
 	var warned atomic.Bool
 	handler = func( c fiber.Ctx ) ( err error ) {
+		// An MCP tool's own route, run inside the /mcp request that was counted.
+		if security.IsRelayed( c ) {
+			err = c.Next()
+			return
+		}
 		if warned.Load() == false { warnProxyHeaders( c , settings.Get() , logger , &warned ) }
 		switch budgetFor( c.Method() , c.Path() ) {
 		case budgetNone:

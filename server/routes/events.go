@@ -79,6 +79,7 @@ func streamLoop( writer *bufio.Writer , hub *tables.Hub , subscriber *tables.Sub
 }
 
 // @route("GET /api/tables/{table_id}/events", summary="Table events", tag="Tables",
+//     mcp_http="A stream of events, which an MCP reply cannot carry; get_table gives the same view.",
 // )
 func ( handlers *Handlers ) TableEvents( c fiber.Ctx , in *tableEventsIn ) ( err error ) {
 	err = handlers.streamTable( c , c.Params( "table_id" ) )
@@ -182,6 +183,7 @@ func ( handlers *Handlers ) streamTable( c fiber.Ctx , id string ) ( err error )
 }
 
 // @route("GET /api/lobby/events", summary="Lobby events", tag="Lobby",
+//     mcp_http="A stream of events, which an MCP reply cannot carry; list_tables gives the same list.",
 // )
 func ( handlers *Handlers ) LobbyEvents( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	user := *security.UserFrom( c )

@@ -957,6 +957,7 @@ const agentKeyName = "Agent key"
 //         "cannot make agent keys itself, and a key holds at most 5 live ones. Answers the key and its "
 //         "credential (shown only now), the server's base_url, the API reference's address and the "
 //         "address that revokes it.",
+//     mcp="mint_api_key",
 // )
 func ( handlers *Handlers ) mintAgentKey( c fiber.Ctx , in *mintAgentKeyRequest ) ( reply *agentKeyReply , err error ) {
 	actor := security.ActorFrom( c )

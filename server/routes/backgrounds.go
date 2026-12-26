@@ -45,6 +45,7 @@ type deleteBackgroundReply struct {
 //     tag="Account", feature="appearance",
 //     description="The pictures you may put on the game table in a theme: your own, then the ones an admin "
 //         "shared for the default themes.",
+//     mcp="list_my_backgrounds", read_only=True,
 // )
 func ( handlers *Handlers ) listBackgrounds( c fiber.Ctx , in *apidoc.None ) ( reply *listBackgroundsReply , err error ) {
 	user := security.UserFrom( c )
@@ -65,6 +66,8 @@ func ( handlers *Handlers ) listBackgrounds( c fiber.Ctx , in *apidoc.None ) ( r
 //     description="The body is the picture itself: JPEG, PNG or WebP, under the request size limit. It is "
 //         "stored as a JPEG at most 2560 pixels on its long side, with its metadata removed. Answers the "
 //         "Background; use its id as a theme's table image.",
+//     mcp_http="The body is the picture's bytes, which an MCP message cannot carry: send them to this route with "
+//         "the same key.",
 // )
 func ( handlers *Handlers ) uploadBackground( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	err = handlers.addBackground( c , false )
@@ -79,6 +82,8 @@ func ( handlers *Handlers ) uploadBackground( c fiber.Ctx , in *apidoc.None ) ( 
 //     status=201, errors=(400,),
 //     description="Like POST /api/account/backgrounds, but everyone signed in may see and use the picture: "
 //         "for the default themes.",
+//     mcp_http="The body is the picture's bytes, which an MCP message cannot carry: send them to this route with "
+//         "the same key.",
 // )
 func ( handlers *Handlers ) uploadSharedBackground( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	err = handlers.addBackground( c , true )
@@ -111,6 +116,7 @@ func ( handlers *Handlers ) addBackground( c fiber.Ctx , shared bool ) ( err err
 //     tag="Account", feature="appearance", errors=(404,),
 //     description="Delete one of your own pictures (an admin may delete shared ones too). Your themes that "
 //         "used it, and for a shared one the default themes, go back to the look underneath.",
+//     mcp="delete_background", destructive=True,
 // )
 func ( handlers *Handlers ) deleteBackground( c fiber.Ctx , in *deleteBackgroundIn ) ( reply *deleteBackgroundReply , err error ) {
 	user := security.UserFrom( c )
@@ -135,6 +141,8 @@ func ( handlers *Handlers ) deleteBackground( c fiber.Ctx , in *deleteBackground
 // @route("GET /api/backgrounds/{background_id}", summary="A table picture",
 //     tag="Account", feature="appearance", reply_type="image/jpeg", errors=(404,),
 //     description="The picture's JPEG, for its owner or, for a shared one, anyone signed in.",
+//     mcp_http="The reply is the picture's bytes, which an MCP message cannot carry: get them from this route with "
+//         "the same key.",
 // )
 func ( handlers *Handlers ) getBackground( c fiber.Ctx , in *getBackgroundIn ) ( err error ) {
 	background , get_err := handlers.backgrounds( c ).Get( in.BackgroundID )

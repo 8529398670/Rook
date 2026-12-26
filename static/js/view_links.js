@@ -87,12 +87,15 @@ const ViewLinks = {
     const expires = Dom.el( "select" , { children: this.EXPIRES.map( ( [ value , key ] ) =>
       Dom.el( "option" , { text: I18n.get( "view_links." + key ) , attrs: { value: value } } ) ) } );
     const field = ( key , input ) => Dom.el( "label" , { class: "field" , children: [ Dom.el( "span" , { text: I18n.get( key ) } ) , input ] } );
-    const check = ( key , input ) => Dom.el( "div" , { class: "field" , children: [
-      Dom.el( "label" , { class: "check-row" , children: [ input , Dom.el( "span" , { text: I18n.get( key + "_label" ) } ) ] } ),
-      Dom.el( "span" , { class: "muted" , text: I18n.get( key + "_help" ) } ),
+    const choice = ( key , input ) => Dom.el( "label" , { class: "switch-row" , children: [
+      Dom.el( "span" , { children: [
+        Dom.el( "span" , { class: "switch-title" , text: I18n.get( key + "_label" ) } ),
+        Dom.el( "span" , { class: "switch-help" , text: I18n.get( key + "_help" ) } ),
+      ] } ),
+      input,
     ] } );
-    const showBanner = Dom.el( "input" , { attrs: { type: "checkbox" } } );
-    const autoOpen = Dom.el( "input" , { attrs: { type: "checkbox" } } );
+    const showBanner = Dom.el( "input" , { attrs: { type: "checkbox" , role: "switch" } } );
+    const autoOpen = Dom.el( "input" , { attrs: { type: "checkbox" , role: "switch" } } );
     const slot = Dom.el( "div" );
     const form = Dom.el( "form" , {
       class: "view-link-form",
@@ -100,8 +103,8 @@ const ViewLinks = {
       children: [
         field( "view_links.label_label" , label ),
         field( "view_links.expires_label" , expires ),
-        check( "view_links.show_banner" , showBanner ),
-        check( "view_links.auto_open" , autoOpen ),
+        choice( "view_links.show_banner" , showBanner ),
+        choice( "view_links.auto_open" , autoOpen ),
         Dom.el( "button" , { text: I18n.get( "view_links.make_button" ) , attrs: { type: "submit" } } ),
       ],
       on: { submit: async ( event ) => {

@@ -51,4 +51,19 @@ func TestInviteLinksSwitchedOffAndBackOn( t *testing.T ) {
 	}
 }
 
+func TestInviteToolsFollowTheSwitch( t *testing.T ) {
+	fixture := newMCPFixture( t )
+	listed := func() ( found bool ) {
+		_ , reply := fixture.post( t , fixture.admin_key , rpc( "tools/list" , "{}" ) )
+		for _ , name := range toolNames( reply ) {
+			if name == "admin_list_invite_links" { found = true }
+		}
+		return
+	}
+	if listed() == false { t.Fatal( "the tool should be listed while invite links are on" ) }
+	fixture.cfg.InviteLinksEnabled = false
+	if listed() { t.Fatal( "the tool should not be listed while invite links are off" ) }
+	_ , reply := fixture.post( t , fixture.admin_key , callTool( "admin_list_invite_links" , "{}" ) )
+	if reply[ "error" ] == nil { t.Fatalf( "calling it should answer like an unknown tool: %v" , reply ) }
+}
 

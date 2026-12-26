@@ -22,6 +22,8 @@ type avatarRequest struct {
 // server is the authority on the list because it validates the choice.
 //
 // @route("GET /api/profile/options", summary="Get profile options", tag="Account",
+//     description="The icons and colors a player, or a computer player, may have.",
+//     mcp="get_profile_options", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) GetProfileOptions( c fiber.Ctx , in *apidoc.None ) ( err error ) {
 	err = c.JSON( fiber.Map{ "icons": models.Icons , "colors": models.Colors } )
@@ -36,6 +38,8 @@ func ( handlers *Handlers ) refreshTables( c fiber.Ctx , user_id uint64 ) {
 }
 
 // @route("POST /api/account/avatar", summary="Set avatar", tag="Account",
+//     description="Pick your icon and color, from the ones get_profile_options lists.",
+//     mcp="set_avatar", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetAvatar( c fiber.Ctx , in *setAvatarIn ) ( err error ) {
 	body := in.avatarRequest
@@ -64,6 +68,9 @@ func botLevelOf( user *models.User ) ( level string ) {
 // SetBotLevel saves the player's default level for the bots they add.
 //
 // @route("POST /api/account/bot-level", summary="Set bot level", tag="Account",
+//     description="Your default level for the computer players you add: easy, normal, skilled, hard, expert or "
+//         "master.",
+//     mcp="set_my_bot_level", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetBotLevel( c fiber.Ctx , in *setBotLevelIn ) ( err error ) {
 	body := in.botLevelRequest
@@ -84,6 +91,8 @@ func ( handlers *Handlers ) SetBotLevel( c fiber.Ctx , in *setBotLevelIn ) ( err
 // table where their auto play is already on switches over at their next move.
 //
 // @route("POST /api/account/auto-play-level", summary="Set auto play level", tag="Account",
+//     description="The level auto play plays your cards at: easy, normal, skilled, hard, expert or master.",
+//     mcp="set_my_auto_play_level", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetAutoPlayLevel( c fiber.Ctx , in *setAutoPlayLevelIn ) ( err error ) {
 	body := in.botLevelRequest
@@ -104,6 +113,8 @@ func ( handlers *Handlers ) SetAutoPlayLevel( c fiber.Ctx , in *setAutoPlayLevel
 // SetHintLevel saves the level the hint button suggests at for the player.
 //
 // @route("POST /api/account/hint-level", summary="Set hint level", tag="Account",
+//     description="The level hints are given to you at: easy, normal, skilled, hard, expert or master.",
+//     mcp="set_my_hint_level", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetHintLevel( c fiber.Ctx , in *setHintLevelIn ) ( err error ) {
 	body := in.botLevelRequest
@@ -130,6 +141,8 @@ type partnerBotOutbidsRequest struct {
 // the change at once.
 //
 // @route("POST /api/account/partner-bot-outbids", summary="Set partner bot outbids", tag="Account",
+//     description="Whether a computer partner may keep raising your bid once both opponents have passed.",
+//     mcp="set_partner_bot_outbids", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetPartnerBotOutbids( c fiber.Ctx , in *setPartnerBotOutbidsIn ) ( err error ) {
 	body := in.partnerBotOutbidsRequest

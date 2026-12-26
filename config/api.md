@@ -92,9 +92,12 @@ An error reply is a JSON object whose `error` says what went wrong.
 
 Set auto play level
 
+The level auto play plays your cards at: easy, normal, skilled, hard, expert or master.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_my_auto_play_level`](mcp.md#set_my_auto_play_level) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -110,9 +113,12 @@ Set auto play level
 
 Set avatar
 
+Pick your icon and color, from the ones get_profile_options lists.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_avatar`](mcp.md#set_avatar) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -134,6 +140,7 @@ The pictures you may put on the game table in a theme: your own, then the ones a
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_my_backgrounds`](mcp.md#list_my_backgrounds) |
 | Errors | 401, 429, 503 |
 
 **Reply 200**: Success
@@ -154,6 +161,7 @@ The body is the picture itself: JPEG, PNG or WebP, under the request size limit.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: The body is the picture's bytes, which an MCP message cannot carry: send them to this route with the same key. |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -179,6 +187,7 @@ Delete one of your own pictures (an admin may delete shared ones too). Your them
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`delete_background`](mcp.md#delete_background) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -203,9 +212,12 @@ Delete one of your own pictures (an admin may delete shared ones too). Your them
 
 Set bot level
 
+Your default level for the computer players you add: easy, normal, skilled, hard, expert or master.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_my_bot_level`](mcp.md#set_my_bot_level) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -238,9 +250,12 @@ Delete my account
 
 Set hint level
 
+The level hints are given to you at: easy, normal, skilled, hard, expert or master.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_my_hint_level`](mcp.md#set_my_hint_level) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -261,6 +276,7 @@ A link that signs your own account in on a browser or another device. An API key
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`create_my_login_link`](mcp.md#create_my_login_link) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -290,6 +306,7 @@ Void your account's live login link without making a new one. Devices it already
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`cancel_my_login_link`](mcp.md#cancel_my_login_link) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -309,9 +326,12 @@ Void your account's live login link without making a new one. Devices it already
 
 Set partner bot outbids
 
+Whether a computer partner may keep raising your bid once both opponents have passed.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_partner_bot_outbids`](mcp.md#set_partner_bot_outbids) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -355,6 +375,7 @@ Change your own display name (1-80 characters). expect, when given, is the name 
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`rename_account`](mcp.md#rename_account) |
 | Errors | 400, 401, 403, 409, 429, 503 |
 
 **Request body**
@@ -381,6 +402,7 @@ Where your account is signed in, a page at a time: id, when it started and was l
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_my_sessions`](mcp.md#list_my_sessions) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -405,6 +427,7 @@ Sign out every other device
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`revoke_my_other_sessions`](mcp.md#revoke_my_other_sessions) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -429,6 +452,7 @@ Give one of your devices a name (at most 80 characters; empty clears it). expect
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`label_my_session`](mcp.md#label_my_session) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -461,6 +485,7 @@ End one of your signed-in sessions; that browser has to sign in again.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`revoke_my_session`](mcp.md#revoke_my_session) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -490,6 +515,7 @@ Switch to another theme from your list (or the defaults), by its id.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_theme`](mcp.md#set_theme) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -515,6 +541,7 @@ Replace your whole list of color themes (1 to 40) and pick the one you use. them
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_themes`](mcp.md#set_themes) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -684,6 +711,7 @@ The picture's JPEG, for its owner or, for a shared one, anyone signed in.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: The reply is the picture's bytes, which an MCP message cannot carry: get them from this route with the same key. |
 | Errors | 400, 401, 404, 429, 503 |
 
 **Parameters**
@@ -705,6 +733,7 @@ Runs POST /api/account/sessions/{session_id}/revoke once per item: items holds e
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`revoke_my_session_bulk`](mcp.md#revoke_my_session_bulk) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -759,6 +788,7 @@ Sign out
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: Ends a browser session; a key has none to end. |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -780,6 +810,7 @@ Record what happened on the page
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: The browser's own activity reports (track.js), not an action. |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -805,6 +836,7 @@ The account this API key belongs to, the role it acts with (role -- never higher
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`whoami`](mcp.md#whoami) |
 | Errors | 401, 429, 503 |
 
 **Reply 200**: Success
@@ -815,9 +847,12 @@ The account this API key belongs to, the role it acts with (role -- never higher
 
 Get profile options
 
+The icons and colors a player, or a computer player, may have.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_profile_options`](mcp.md#get_profile_options) |
 | Errors | 401, 429, 503 |
 
 **Reply 200**: Success
@@ -831,6 +866,7 @@ People with an active account, a page at a time: id and display name.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_team`](mcp.md#list_team) |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -1118,6 +1154,7 @@ Stops the key at once, and every key it made, down the chain. Needs a browser se
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: Manages API keys, which no MCP tool does. |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -1147,6 +1184,7 @@ One account's keys, revoked and expired ones included, newest first. Each row sa
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: Manages API keys, which no MCP tool does. |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -1170,6 +1208,7 @@ Needs a browser session or a key the owner allowed to make keys (may_mint_keys);
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: Makes an API key, which no MCP tool does. |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -1250,6 +1289,7 @@ Makes an agent key: acts as the same account as the calling key, an hour by defa
 |  |  |
 |---|---|
 | Who may call | API key only, anyone signed in |
+| MCP tool | [`mint_api_key`](mcp.md#mint_api_key) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -1274,6 +1314,7 @@ Revokes the calling key at once, with the keys, login links and invite links it 
 |  |  |
 |---|---|
 | Who may call | API key only, anyone signed in |
+| MCP tool | None, HTTP only: Revokes the calling key: over MCP it would end the connection's own key. |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -1297,6 +1338,7 @@ Gives the calling key a new secret and answers its new credential, shown only no
 |  |  |
 |---|---|
 | Who may call | API key only, anyone signed in |
+| MCP tool | None, HTTP only: Makes an API key's credential, which no MCP tool does. |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -1536,8 +1578,8 @@ Off by default. When on, the key may ask POST /api/account/login-link for a link
 | POST | [`/api/admin/mirrors`](#post-apiadminmirrors) | Mirror one account's data into another | browser session or API key, admins |
 | POST | [`/api/admin/mirrors/{mirror_id}/delete`](#post-apiadminmirrorsmirror_iddelete) | End a mirror | browser session or API key, admins |
 | POST | [`/api/admin/mirrors/{mirror_id}/sync`](#post-apiadminmirrorsmirror_idsync) | Bring a mirror up to date now | browser session or API key, admins |
-| GET | [`/api/admin/settings`](#get-apiadminsettings) | Get settings | browser session or API key, admins |
-| POST | [`/api/admin/settings`](#post-apiadminsettings) | Save settings | browser session or API key, admins |
+| GET | [`/api/admin/settings`](#get-apiadminsettings) | Get settings | browser session only, instance admins and the owner |
+| POST | [`/api/admin/settings`](#post-apiadminsettings) | Save settings | browser session only, instance admins and the owner |
 | GET | [`/api/admin/theme-defaults`](#get-apiadmintheme-defaults) | Default themes | browser session or API key, admins |
 | POST | [`/api/admin/theme-defaults`](#post-apiadmintheme-defaults) | Replace the default themes | browser session or API key, admins |
 | GET | [`/api/admin/users`](#get-apiadminusers) | List users | browser session or API key, admins |
@@ -1582,6 +1624,7 @@ Like POST /api/account/backgrounds, but everyone signed in may see and use the p
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: The body is the picture's bytes, which an MCP message cannot carry: send them to this route with the same key. |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -1607,6 +1650,7 @@ Every mirror, or with user_id only those that account is on, with each one's las
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_list_mirrors`](mcp.md#admin_list_mirrors) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -1630,6 +1674,7 @@ Copies what from_user_id makes in the app to to_user_id, and keeps the copies cu
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_create_mirror`](mcp.md#admin_create_mirror) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Request body**
@@ -1657,6 +1702,7 @@ The mirror stops. Its copies stay, as ordinary records of the account they are i
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_delete_mirror`](mcp.md#admin_delete_mirror) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -1688,6 +1734,7 @@ Runs the mirror's sync now and answers with it; the sync also runs on its own ev
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_sync_mirror`](mcp.md#admin_sync_mirror) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -1712,10 +1759,12 @@ Runs the mirror's sync now and answers with it; the sync also runs on its own ev
 
 Get settings
 
+The game settings for the whole app: chat, watching, house rules and what a new account starts with. For the owner and instance admins.
+
 |  |  |
 |---|---|
-| Who may call | browser session or API key, admins |
-| Errors | 401, 403, 404, 429, 503 |
+| Who may call | browser session only, instance admins and the owner |
+| Errors | 404, 429, 503 |
 
 **Reply 200**: Success
 
@@ -1723,10 +1772,12 @@ Get settings
 
 Save settings
 
+Replace every game setting: read them, change what you want and send them all back. For the owner and instance admins.
+
 |  |  |
 |---|---|
-| Who may call | browser session or API key, admins |
-| Errors | 400, 401, 403, 404, 429, 503 |
+| Who may call | browser session only, instance admins and the owner |
+| Errors | 400, 403, 404, 429, 503 |
 
 **Request body**
 
@@ -1765,6 +1816,7 @@ The theme list everyone without their own list sees. themes is null while the bu
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_get_theme_defaults`](mcp.md#admin_get_theme_defaults) |
 | Errors | 401, 403, 404, 429, 503 |
 
 **Reply 200**: Success
@@ -1783,6 +1835,7 @@ Replace the theme list everyone without their own list sees, 1 to 40 themes in t
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_theme_defaults`](mcp.md#admin_set_theme_defaults) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -1810,6 +1863,7 @@ Accounts, a page at a time, including disabled ones, with each one's role and wh
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_list_users`](mcp.md#admin_list_users) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -1839,6 +1893,7 @@ Make a new account and its first login link, to hand to the person. role is admi
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_create_user`](mcp.md#admin_create_user) |
 | Errors | 400, 401, 403, 409, 429, 503 |
 
 **Request body**
@@ -1868,9 +1923,12 @@ Make a new account and its first login link, to hand to the person. role is admi
 
 Admin set avatar
 
+Pick someone's icon and color for them, from the ones get_profile_options lists.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_avatar`](mcp.md#admin_set_user_avatar) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -1893,9 +1951,12 @@ Admin set avatar
 
 Set user can hint
 
+Let a player use hints, or stop them.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_can_hint`](mcp.md#admin_set_user_can_hint) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -1917,9 +1978,12 @@ Set user can hint
 
 Set user can invite
 
+Let a player bring new people in, from an empty seat or with sign-up links, or stop them.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_can_invite`](mcp.md#admin_set_user_can_invite) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -1941,9 +2005,12 @@ Set user can invite
 
 Set user can reshuffle
 
+Let a player deal a hand again before they bid, or stop them.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_can_reshuffle`](mcp.md#admin_set_user_can_reshuffle) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -1965,9 +2032,12 @@ Set user can reshuffle
 
 Set user can undo
 
+Let a player step through the moves of the games they sit in, or stop them.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_can_undo`](mcp.md#admin_set_user_can_undo) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -1994,6 +2064,7 @@ Void an account's live login link without making a new one: a link that went som
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_cancel_login_link`](mcp.md#admin_cancel_login_link) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2024,6 +2095,7 @@ Copies what from_user_id made in the app (its themes and shortcuts, its files, a
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_copy_user_data`](mcp.md#admin_copy_user_data) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -2058,6 +2130,7 @@ Remove an account for good, with its sessions, login link and API keys.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_delete_user`](mcp.md#admin_delete_user) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2089,6 +2162,7 @@ Switch an account off (disabled: true) or back on (false). Disabling signs it ou
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_disabled`](mcp.md#admin_set_user_disabled) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2119,6 +2193,7 @@ expires_at is when the account stops working (RFC 3339), or null for never. Once
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_expiry`](mcp.md#admin_set_user_expiry) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2150,6 +2225,7 @@ Everything the account made in the app (its themes and shortcuts, its files, and
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: a transfer bundle is a binary stream |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -2177,6 +2253,7 @@ The body is a bundle from POST /api/admin/users/{user_id}/export on another inst
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: a transfer bundle is a binary stream |
 | Errors | 400, 401, 403, 404, 409, 413, 429, 503 |
 
 **Parameters**
@@ -2209,6 +2286,7 @@ For someone who lost their device or their link: a fresh login link for their ac
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_reissue_login`](mcp.md#admin_reissue_login) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -2244,6 +2322,7 @@ Change another account's display name (1-80 characters). Only the owner, or an i
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_rename_user`](mcp.md#admin_rename_user) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -2276,6 +2355,7 @@ For someone who lost both their phone and their recovery codes: switches their t
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_reset_two_factor`](mcp.md#admin_reset_two_factor) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2305,6 +2385,7 @@ For an account that may be compromised: ends every session and voids its live lo
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_access`](mcp.md#admin_revoke_access) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2335,6 +2416,7 @@ Make an account an admin, an ordinary user, or a viewer, who may read but change
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_role`](mcp.md#admin_set_user_role) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2366,6 +2448,7 @@ Where an account is signed in: every session, with when it started and was last 
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_list_user_sessions`](mcp.md#admin_list_user_sessions) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2391,6 +2474,7 @@ Sign out one of an account's devices
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_user_session`](mcp.md#admin_revoke_user_session) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2421,6 +2505,7 @@ Put one theme (the Theme schema) on another account and make it the one it uses.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_theme`](mcp.md#admin_set_user_theme) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2452,6 +2537,7 @@ The account's view links, newest first, with what each allows and whether it sti
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_list_view_links`](mcp.md#admin_list_view_links) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2475,6 +2561,7 @@ A link that shows the account to whoever opens it, read-only, with no sign-in: w
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_create_view_link`](mcp.md#admin_create_view_link) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -2510,6 +2597,7 @@ The link stops working, and every view it has open ends. The owner rule applies.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_view_link`](mcp.md#admin_revoke_view_link) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2541,6 +2629,7 @@ Runs POST /api/admin/users/{user_id}/cancel-login-link once per item: items hold
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_cancel_login_link_bulk`](mcp.md#admin_cancel_login_link_bulk) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -2565,6 +2654,7 @@ Runs POST /api/admin/users/{user_id}/delete once per item: items holds each one'
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_delete_user_bulk`](mcp.md#admin_delete_user_bulk) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -2591,6 +2681,7 @@ Runs POST /api/admin/users/{user_id}/disabled once per item: items holds each on
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_disabled_bulk`](mcp.md#admin_set_user_disabled_bulk) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -2617,6 +2708,7 @@ Runs POST /api/admin/users/{user_id}/reset-two-factor once per item: items holds
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_reset_two_factor_bulk`](mcp.md#admin_reset_two_factor_bulk) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -2641,6 +2733,7 @@ Runs POST /api/admin/users/{user_id}/revoke-access once per item: items holds ea
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_access_bulk`](mcp.md#admin_revoke_access_bulk) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -2665,6 +2758,7 @@ Runs POST /api/admin/users/{user_id}/role once per item: items holds each one's 
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_user_role_bulk`](mcp.md#admin_set_user_role_bulk) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -2691,6 +2785,7 @@ Runs POST /api/admin/users/{user_id}/sessions/{session_id}/revoke once per item:
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_user_session_bulk`](mcp.md#admin_revoke_user_session_bulk) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -2737,6 +2832,7 @@ Group invite links, a page at a time: label, places used and left, expiry, and w
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_list_invite_links`](mcp.md#admin_list_invite_links) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2766,6 +2862,7 @@ One link for a group: each person who opens it joins as a new account with role 
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_create_invite_link`](mcp.md#admin_create_invite_link) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -2804,6 +2901,7 @@ Take an invite link off the list and stop it working. The accounts it made stay.
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_delete_invite_link`](mcp.md#admin_delete_invite_link) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2833,6 +2931,7 @@ Set how many people the link may take in (never fewer than have joined) and, whe
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_invite_link_limits`](mcp.md#admin_set_invite_link_limits) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2862,6 +2961,7 @@ Change the label people see on an invite link's join page (1-80 characters). exp
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_rename_invite_link`](mcp.md#admin_rename_invite_link) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -2894,6 +2994,7 @@ Bring back an invite link deleted in the last few minutes, working as before. Th
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_restore_invite_link`](mcp.md#admin_restore_invite_link) |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -2921,6 +3022,7 @@ Stop an invite link from letting anyone else join or sign in through it. Account
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_invite_link`](mcp.md#admin_revoke_invite_link) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2948,6 +3050,7 @@ Switch an invite link back on
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_switch_on_invite_link`](mcp.md#admin_switch_on_invite_link) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Parameters**
@@ -2975,6 +3078,7 @@ Runs POST /api/admin/invite-links/{link_id}/delete once per item: items holds ea
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_delete_invite_link_bulk`](mcp.md#admin_delete_invite_link_bulk) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -2999,6 +3103,7 @@ Runs POST /api/admin/invite-links/{link_id}/restore once per item: items holds e
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_restore_invite_link_bulk`](mcp.md#admin_restore_invite_link_bulk) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -3023,6 +3128,7 @@ Runs POST /api/admin/invite-links/{link_id}/revoke once per item: items holds ea
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_revoke_invite_link_bulk`](mcp.md#admin_revoke_invite_link_bulk) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -3047,6 +3153,7 @@ Runs POST /api/admin/invite-links/{link_id}/switch-on once per item: items holds
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_switch_on_invite_link_bulk`](mcp.md#admin_switch_on_invite_link_bulk) |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -3506,6 +3613,7 @@ Only a service account's key, and only once the owner switched on "Sign me in fr
 |  |  |
 |---|---|
 | Who may call | API key only, admins |
+| MCP tool | None, HTTP only: ProjectPortal's own call: a way in as the owner is never an agent's tool. |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -3532,7 +3640,12 @@ Only a service account's key, and only once the owner switched on "Sign me in fr
 | GET | [`/api/api.json`](#get-apiapijson) | This document | browser session or API key, anyone signed in |
 | GET | [`/api/api.md`](#get-apiapimd) | The API reference as Markdown tables for people | browser session or API key, anyone signed in |
 | GET | [`/api/health`](#get-apihealth) | Is the process up | anyone |
+| GET | [`/api/mcp.json`](#get-apimcpjson) | The MCP tools: every tool /mcp has, its arguments, and the route it stands for | browser session or API key, anyone signed in |
+| GET | [`/api/mcp.md`](#get-apimcpmd) | The MCP tools as Markdown tables for people | browser session or API key, anyone signed in |
 | GET | [`/api/ready`](#get-apiready) | Can the server do real work | anyone |
+| GET | [`/mcp`](#get-mcp) | Refused: this server has no stream | anyone |
+| POST | [`/mcp`](#post-mcp) | Model Context Protocol, at the key's role | API key only, anyone signed in |
+| DELETE | [`/mcp`](#delete-mcp) | Refused: this server keeps no sessions | anyone |
 
 ### GET /api/api.json
 
@@ -3541,6 +3654,7 @@ This document
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: The API reference itself; GET /api/mcp.json is the MCP one. |
 | Errors | 401, 404, 429, 503 |
 
 **Reply 200**: Success
@@ -3554,6 +3668,7 @@ The API reference as Markdown tables for people
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: The API reference itself, for people; GET /api/api.json is the same as JSON. |
 | Errors | 401, 404, 429, 503 |
 
 **Reply 200**: Success
@@ -3575,6 +3690,34 @@ Is the process up
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
 
+### GET /api/mcp.json
+
+The MCP tools: every tool /mcp has, its arguments, and the route it stands for
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: The MCP reference itself; tools/list gives the same list. |
+| Errors | 401, 404, 429, 503 |
+
+**Reply 200**: Success
+
+An empty object.
+
+### GET /api/mcp.md
+
+The MCP tools as Markdown tables for people
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: The MCP reference itself, for people; tools/list gives the same list. |
+| Errors | 401, 404, 429, 503 |
+
+**Reply 200**: Success
+
+Text, as `text/markdown`.
+
 ### GET /api/ready
 
 Can the server do real work
@@ -3589,6 +3732,46 @@ Can the server do real work
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `ok` | boolean | yes |  |  |
+
+### GET /mcp
+
+Refused: this server has no stream
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 404, 429, 503 |
+
+**Reply 405**: Success
+
+### POST /mcp
+
+Model Context Protocol, at the key's role
+
+|  |  |
+|---|---|
+| Who may call | API key only, anyone signed in |
+| MCP tool | None, HTTP only: The MCP endpoint itself. |
+| Errors | 400, 401, 403, 404, 429, 503 |
+
+**Request body**
+
+An empty object.
+
+**Reply 200**: Success
+
+An empty object.
+
+### DELETE /mcp
+
+Refused: this server keeps no sessions
+
+|  |  |
+|---|---|
+| Who may call | anyone |
+| Errors | 404, 429, 503 |
+
+**Reply 405**: Success
 
 ## Direct messages
 
@@ -3606,9 +3789,12 @@ Can the server do real work
 
 Send direct message
 
+Send a player a direct message (list_team has the ids).
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`send_direct_message`](mcp.md#send_direct_message) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -3630,9 +3816,12 @@ Send direct message
 
 Close direct message
 
+Close a conversation's tab; the next message opens it again and nothing is deleted.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`close_direct_messages`](mcp.md#close_direct_messages) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -3653,9 +3842,12 @@ Close direct message
 
 Open direct message
 
+Open your conversation with a player, starting one if there is none.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`open_direct_messages`](mcp.md#open_direct_messages) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -3676,9 +3868,12 @@ Open direct message
 
 Mark direct messages read
 
+Mark a conversation read up to the message seq.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`mark_direct_messages_read`](mcp.md#mark_direct_messages_read) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -3700,9 +3895,12 @@ Mark direct messages read
 
 Delete direct message
 
+Delete a direct message you wrote.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`delete_direct_message`](mcp.md#delete_direct_message) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -3724,9 +3922,12 @@ Delete direct message
 
 Edit direct message
 
+Change the text of a direct message you wrote.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`edit_direct_message`](mcp.md#edit_direct_message) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -3749,9 +3950,12 @@ Edit direct message
 
 Invite player
 
+Hold a seat for a player as your partner or opponent (as), at the waiting table table_id where you sit, or at a new one called name. They get a notice.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`invite_player`](mcp.md#invite_player) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -3772,16 +3976,26 @@ Invite player
 |---|---|---|---|
 | GET | [`/api/games`](#get-apigames) | List games | browser session or API key, anyone signed in |
 | GET | [`/api/games/{game_id}`](#get-apigamesgame_id) | Get game | browser session or API key, anyone signed in |
-| POST | [`/api/games/{game_id}/delete`](#post-apigamesgame_iddelete) | Delete game | browser session or API key, admins |
+| POST | [`/api/games/{game_id}/delete`](#post-apigamesgame_iddelete) | Delete game | browser session only, instance admins and the owner |
 
 ### GET /api/games
 
 List games
 
+Finished games, a page at a time; more says whether there are others after these.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
-| Errors | 401, 429, 503 |
+| MCP tool | [`list_games`](mcp.md#list_games) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `offset` | query | string | no |  | Games to skip, as a number. Default 0. |
+| `limit` | query | string | no |  | Games to return, as a number. |
 
 **Reply 200**: Success
 
@@ -3789,9 +4003,12 @@ List games
 
 Get game
 
+One finished game from the history.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_game`](mcp.md#get_game) |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -3806,10 +4023,12 @@ Get game
 
 Delete game
 
+Remove a finished game from the history for good. For the owner and instance admins.
+
 |  |  |
 |---|---|
-| Who may call | browser session or API key, admins |
-| Errors | 400, 401, 403, 404, 429, 503 |
+| Who may call | browser session only, instance admins and the owner |
+| Errors | 400, 403, 404, 429, 503 |
 
 **Parameters**
 
@@ -3844,6 +4063,7 @@ Report activity
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: An open page's sign that someone is at it; an agent has none to give. |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -3858,9 +4078,12 @@ Report activity
 
 Get global
 
+The chat everyone shares, who is online, your direct messages and your invitations.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_global`](mcp.md#get_global) |
 | Errors | 401, 429, 503 |
 
 **Reply 200**: Success
@@ -3869,9 +4092,12 @@ Get global
 
 Global chat
 
+Say something in the chat everyone shares.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`send_global_chat`](mcp.md#send_global_chat) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -3887,9 +4113,12 @@ Global chat
 
 Delete global chat
 
+Delete a line you wrote in the shared chat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`delete_global_chat`](mcp.md#delete_global_chat) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -3910,9 +4139,12 @@ Delete global chat
 
 Edit global chat
 
+Change the text of a line you wrote in the shared chat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`edit_global_chat`](mcp.md#edit_global_chat) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -3937,6 +4169,7 @@ Global events
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: A stream of events, which an MCP reply cannot carry; get_global gives the same picture. |
 | Errors | 401, 429, 503 |
 
 **Reply 200**: Success
@@ -3945,9 +4178,12 @@ Global events
 
 Player presence
 
+Whether a player is online, and whether and since when they have been idle.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_player_presence`](mcp.md#get_player_presence) |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -4013,6 +4249,7 @@ Every instance, for the owner's session in control, or a service account's admin
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | Errors | 401, 403, 404, 429, 503 |
 
 **Reply 200**: Success
@@ -4033,6 +4270,7 @@ Makes an instance and its first instance admin, and answers that admin's one-use
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | Errors | 400, 401, 403, 404, 429, 503 |
 
 **Request body**
@@ -4107,6 +4345,7 @@ Makes an account of an instance its instance admin (on: true), or an admin again
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | Errors | 400, 401, 403, 404, 409, 429, 503 |
 
 **Parameters**
@@ -4313,6 +4552,7 @@ Renames an instance. For the owner's session in control, or a service account's 
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | Errors | 400, 401, 403, 404, 410, 429, 503 |
 
 **Parameters**
@@ -4370,6 +4610,7 @@ Moves one account of instance iid, with everything it made, into instance to_iid
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | None, HTTP only: For ProjectPortal's control key, which calls the HTTP API; an MCP connection works inside one instance. |
 | Errors | 400, 401, 403, 404, 409, 410, 413, 429, 503 |
 
 **Parameters**
@@ -4449,9 +4690,12 @@ Get join
 
 Join table
 
+Open the table a join code leads to and take its first free seat. With none free but a computer player there, this asks the host to let you take its seat (requested). Answers with table_id.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`join_table_by_code`](mcp.md#join_table_by_code) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4504,6 +4748,7 @@ Lobby events
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: A stream of events, which an MCP reply cannot carry; list_tables gives the same list. |
 | Errors | 401, 429, 503 |
 
 **Reply 200**: Success
@@ -4644,9 +4889,12 @@ Revoke signup link
 
 List tables
 
+Every open table: its status, seats, options and scores, your own first, then those with a free seat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`list_tables`](mcp.md#list_tables) |
 | Errors | 401, 429, 503 |
 
 **Reply 200**: Success
@@ -4655,9 +4903,12 @@ List tables
 
 Create table
 
+Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). Then fill the seats and call start_table. Answers with your view of the table.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`create_table`](mcp.md#create_table) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Request body**
@@ -4679,9 +4930,12 @@ Create table
 
 Get table
 
+Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_table`](mcp.md#get_table) |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -4696,9 +4950,12 @@ Get table
 
 Assign seat
 
+Hold an empty seat for someone who already has an account (list_team has the ids). For the host, and anyone allowed to invite.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`assign_seat`](mcp.md#assign_seat) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4721,9 +4978,12 @@ Assign seat
 
 Set auto play
 
+Have your cards played for you for the rest of this hand (on true), or stop (false).
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_auto_play`](mcp.md#set_auto_play) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4745,9 +5005,12 @@ Set auto play
 
 Bid
 
+Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`bid`](mcp.md#bid) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4769,9 +5032,12 @@ Bid
 
 Add bot
 
+Put a computer player in an empty seat. level is easy, normal, skilled, hard, expert or master.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`add_bot`](mcp.md#add_bot) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4794,9 +5060,12 @@ Add bot
 
 Set seat bot level
 
+Change how well the computer player in a seat plays: easy, normal, skilled, hard, expert or master. The host's or an admin's call.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_bot_level`](mcp.md#set_bot_level) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4819,9 +5088,12 @@ Set seat bot level
 
 Remove bot
 
+Take the computer player out of a seat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`remove_bot`](mcp.md#remove_bot) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4843,9 +5115,12 @@ Remove bot
 
 Bury
 
+After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are written as in get_table.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`bury`](mcp.md#bury) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4868,9 +5143,12 @@ Bury
 
 Chat at table
 
+Say something in a table's chat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`chat_at_table`](mcp.md#chat_at_table) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4892,9 +5170,12 @@ Chat at table
 
 Delete chat at table
 
+Delete a line you wrote in a table's chat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`delete_table_chat`](mcp.md#delete_table_chat) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4916,9 +5197,12 @@ Delete chat at table
 
 Edit chat at table
 
+Change the text of a line you wrote in a table's chat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`edit_table_chat`](mcp.md#edit_table_chat) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4941,9 +5225,12 @@ Edit chat at table
 
 Continue hand
 
+Say you are ready for the next hand once one is over.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`continue_hand`](mcp.md#continue_hand) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4964,9 +5251,12 @@ Continue hand
 
 Delete table
 
+Remove a table and its game for everyone. The call of the table's creator, its host or an admin.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`delete_table`](mcp.md#delete_table) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -4990,6 +5280,7 @@ Table events
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | None, HTTP only: A stream of events, which an MCP reply cannot carry; get_table gives the same view. |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -5004,9 +5295,12 @@ Table events
 
 Get hint
 
+The move a computer player would make in your seat. Nothing is played. For players given hints, at a table that allows them.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_hint`](mcp.md#get_hint) |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -5021,9 +5315,12 @@ Get hint
 
 Get history
 
+The moves of a table's game, to step through with undo_move, redo_move and reset_table_to. For an admin, or a player allowed to undo at a table that allows it.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_table_history`](mcp.md#get_table_history) |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -5063,9 +5360,12 @@ Invite to seat
 
 Leave table
 
+Give up your seat. In the middle of a game the table waits until someone takes the seat; when the last person leaves, the table may go.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`leave_table`](mcp.md#leave_table) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5086,9 +5386,12 @@ Leave table
 
 Set table observers
 
+Whether people watching this table may see every hand.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, admins |
+| MCP tool | [`admin_set_table_observers`](mcp.md#admin_set_table_observers) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5110,9 +5413,12 @@ Set table observers
 
 Play card
 
+Play one card on your turn, from game.legal in get_table.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`play_card`](mcp.md#play_card) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5134,9 +5440,12 @@ Play card
 
 Set table powers
 
+Allow or stop reshuffles, hints and undo at this table. Players still need the power on their account; what is left out stays as it is. For the table's creator, its host or an admin.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_table_powers`](mcp.md#set_table_powers) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5160,9 +5469,12 @@ Set table powers
 
 Get record
 
+The game so far, hand by hand and trick by trick.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`get_table_record`](mcp.md#get_table_record) |
 | Errors | 400, 401, 429, 503 |
 
 **Parameters**
@@ -5177,9 +5489,12 @@ Get record
 
 Redo
 
+Play the next undone move again.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`redo_move`](mcp.md#redo_move) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5200,9 +5515,12 @@ Redo
 
 Reset to
 
+Put the game back to how it stood after its first `to` moves. It is held until resume_table.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`reset_table_to`](mcp.md#reset_table_to) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5224,9 +5542,12 @@ Reset to
 
 Reshuffle
 
+Deal the hand again, before you have bid or passed in it. For an admin, or a player allowed to at a table that allows it.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`reshuffle`](mcp.md#reshuffle) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5247,9 +5568,12 @@ Reshuffle
 
 Restart table
 
+Start the game over with the same players, scores back to zero. The call of the table's creator, its host or an admin.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`restart_table`](mcp.md#restart_table) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5270,9 +5594,12 @@ Restart table
 
 Resume
 
+Let a held game go on from the move it stands at.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`resume_table`](mcp.md#resume_table) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5293,9 +5620,12 @@ Resume
 
 Set seat bot look
 
+Pick a computer player's emoji and color, from the ones get_profile_options lists. Empty is the plain robot.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_bot_look`](mcp.md#set_bot_look) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5319,9 +5649,12 @@ Set seat bot look
 
 Remove player
 
+Take someone else out of their seat: the host's or an admin's call.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`remove_player`](mcp.md#remove_player) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5343,9 +5676,12 @@ Remove player
 
 Rename seat
 
+Give the player in a seat another name at this table only; an empty name gives them their own back. The host's or an admin's call.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`rename_seat`](mcp.md#rename_seat) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5368,9 +5704,12 @@ Rename seat
 
 Shuffle seat bot
 
+Give the computer player in a seat a new random name, emoji and color.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`shuffle_bot_look`](mcp.md#shuffle_bot_look) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5392,9 +5731,12 @@ Shuffle seat bot
 
 Unshuffle seat bot
 
+Put back the name, emoji and color a computer player had before its last shuffle.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`unshuffle_bot_look`](mcp.md#unshuffle_bot_look) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5416,9 +5758,12 @@ Unshuffle seat bot
 
 Sit at table
 
+Take an empty seat, 0 to 3.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`sit_at_table`](mcp.md#sit_at_table) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5440,9 +5785,12 @@ Sit at table
 
 Start table
 
+Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`start_table`](mcp.md#start_table) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5465,9 +5813,12 @@ Start table
 
 Request takeover
 
+Ask the host to let you take over a computer player's seat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`request_takeover`](mcp.md#request_takeover) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5489,9 +5840,12 @@ Request takeover
 
 Answer takeover
 
+Say yes (accept true) or no to user_id, who asked to take over a computer player's seat: the host's or an admin's call.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`answer_takeover`](mcp.md#answer_takeover) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5514,9 +5868,12 @@ Answer takeover
 
 Cancel takeover
 
+Withdraw your request to take over a seat.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`cancel_takeover`](mcp.md#cancel_takeover) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5537,9 +5894,12 @@ Cancel takeover
 
 Set table trick pause
 
+How long a finished trick stays on this table, in milliseconds: 500, 800, 1100, 1500, 2000, 2500, 3000, 4000 or 5000, or 0 for the app's default.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`set_table_trick_pause`](mcp.md#set_table_trick_pause) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5561,9 +5921,12 @@ Set table trick pause
 
 Undo
 
+Take the last move back. The game is held until resume_table.
+
 |  |  |
 |---|---|
 | Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`undo_move`](mcp.md#undo_move) |
 | Errors | 400, 401, 403, 429, 503 |
 
 **Parameters**
@@ -5917,6 +6280,9 @@ One of these:
 | `logs_enabled` | boolean | yes |  |  |
 | `logs_ui_clicks` | boolean | yes |  |  |
 | `may_mint_keys` | boolean | no |  | API keys only: whether this key may make keys for other accounts. |
+| `mcp_doc_url` | string | yes |  | Where to read the MCP tools as a page for people: config/mcp.md in app.repo, or /docs/mcp when there is no repo. |
+| `mcp_enabled` | boolean | yes |  | server.mcp: whether POST /mcp answers. |
+| `mcp_url` | string | yes |  | Where to read the MCP reference: config/mcp.json in app.repo, or /api/mcp.json when there is no repo. Only with server.mcp on. |
 | `openapi_url` | string | yes |  | Where to read this API's reference: config/api.json in app.repo, or /api/api.json when there is no repo. |
 | `owner` | boolean | yes |  | Whether this is the owner's account: the same as is_owner, under portal contract v3's name. |
 | `partner_bot_outbids` | boolean | yes |  |  |

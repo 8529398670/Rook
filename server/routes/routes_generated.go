@@ -6,6 +6,7 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	apidoc "rook/server/apidoc"
+	mcp "rook/server/mcp"
 )
 
 // mountDeclared mounts every route declared with @route(...), the most
@@ -13,11 +14,13 @@ import (
 func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	apidoc.MountStream( app , "POST" , "/api/account/auto-play-level" , apidoc.Op{
 		Summary: "Set auto play level",
+		Description: "The level auto play plays your cards at: easy, normal, skilled, hard, expert or master.",
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetAutoPlayLevel , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/account/avatar" , apidoc.Op{
 		Summary: "Set avatar",
+		Description: "Pick your icon and color, from the ones get_profile_options lists.",
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetAvatar , handlers.Guard.RequireLogin )
@@ -33,6 +36,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Description: "The body is the picture itself: JPEG, PNG or WebP, under the request size limit. It is stored as a JPEG at most 2560 pixels on its long side, with its metadata removed. Answers the Background; use its id as a theme's table image.",
 		Tag: "Account",
 		Feature: "appearance",
+		MCPHTTP: "The body is the picture's bytes, which an MCP message cannot carry: send them to this route with the same key.",
 		BodyType: "image/jpeg",
 		Status: 201,
 		ReplyType: "application/json",
@@ -47,6 +51,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.deleteBackground , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/account/bot-level" , apidoc.Op{
 		Summary: "Set bot level",
+		Description: "Your default level for the computer players you add: easy, normal, skilled, hard, expert or master.",
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetBotLevel , handlers.Guard.RequireLogin )
@@ -58,6 +63,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.DeleteMyAccount , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
 	apidoc.MountStream( app , "POST" , "/api/account/hint-level" , apidoc.Op{
 		Summary: "Set hint level",
+		Description: "The level hints are given to you at: easy, normal, skilled, hard, expert or master.",
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetHintLevel , handlers.Guard.RequireLogin )
@@ -75,6 +81,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.cancelMyLoginLink , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/account/partner-bot-outbids" , apidoc.Op{
 		Summary: "Set partner bot outbids",
+		Description: "Whether a computer partner may keep raising your bid once both opponents have passed.",
 		Tag: "Account",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetPartnerBotOutbids , handlers.Guard.RequireLogin )
@@ -176,6 +183,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	apidoc.MountStream( app , "POST" , "/api/activity" , apidoc.Op{
 		Summary: "Report activity",
 		Tag: "Global chat",
+		MCPHTTP: "An open page's sign that someone is at it; an agent has none to give.",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Activity , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/admin/backgrounds" , apidoc.Op{
@@ -184,6 +192,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Feature: "appearance",
+		MCPHTTP: "The body is the picture's bytes, which an MCP message cannot carry: send them to this route with the same key.",
 		BodyType: "image/jpeg",
 		Status: 201,
 		ReplyType: "application/json",
@@ -342,16 +351,20 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.syncMirror , handlers.Guard.RequireAdmin )
 	apidoc.MountStream( app , "GET" , "/api/admin/settings" , apidoc.Op{
 		Summary: "Get settings",
+		Description: "The game settings for the whole app: chat, watching, house rules and what a new account starts with. For the owner and instance admins.",
 		Tag: "Admin",
-		Role: apidoc.Admin,
-		Errors: []int{ 401 , 403 , 404 },
-	} , handlers.GetSettings , handlers.Guard.RequireAdmin , handlers.Guard.RequireInstanceAdmin )
+		Access: apidoc.SessionOnly,
+		Role: apidoc.InstanceAdmin,
+		Errors: []int{ 404 },
+	} , handlers.GetSettings , handlers.Guard.RequireInstanceAdmin )
 	apidoc.MountStream( app , "POST" , "/api/admin/settings" , apidoc.Op{
 		Summary: "Save settings",
+		Description: "Replace every game setting: read them, change what you want and send them all back. For the owner and instance admins.",
 		Tag: "Admin",
-		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.SaveSettings , handlers.Guard.RequireAdmin , handlers.Guard.RequireInstanceAdmin )
+		Access: apidoc.SessionOnly,
+		Role: apidoc.InstanceAdmin,
+		Errors: []int{ 400 , 403 , 404 },
+	} , handlers.SaveSettings , handlers.Guard.RequireInstanceAdmin )
 	apidoc.Mount( app , "GET" , "/api/admin/theme-defaults" , apidoc.Op{
 		Summary: "Default themes",
 		Description: "The theme list everyone without their own list sees. themes is null while the built-in ones apply.",
@@ -385,30 +398,35 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.createUser , handlers.Guard.RequireAdmin )
 	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/avatar" , apidoc.Op{
 		Summary: "Admin set avatar",
+		Description: "Pick someone's icon and color for them, from the ones get_profile_options lists.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.AdminSetAvatar , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
 	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/can-hint" , apidoc.Op{
 		Summary: "Set user can hint",
+		Description: "Let a player use hints, or stop them.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetUserCanHint , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
 	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/can-invite" , apidoc.Op{
 		Summary: "Set user can invite",
+		Description: "Let a player bring new people in, from an empty seat or with sign-up links, or stop them.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetUserCanInvite , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
 	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/can-reshuffle" , apidoc.Op{
 		Summary: "Set user can reshuffle",
+		Description: "Let a player deal a hand again before they bid, or stop them.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetUserCanReshuffle , handlers.Guard.RequireAdmin , handlers.RequireAccountAdmin )
 	apidoc.MountStream( app , "POST" , "/api/admin/users/{user_id}/can-undo" , apidoc.Op{
 		Summary: "Set user can undo",
+		Description: "Let a player step through the moves of the games they sit in, or stop them.",
 		Tag: "Admin",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
@@ -587,6 +605,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Description: "The picture's JPEG, for its owner or, for a shared one, anyone signed in.",
 		Tag: "Account",
 		Feature: "appearance",
+		MCPHTTP: "The reply is the picture's bytes, which an MCP message cannot carry: get them from this route with the same key.",
 		ReplyType: "image/jpeg",
 		Errors: []int{ 400 , 401 , 404 },
 	} , handlers.getBackground , handlers.Guard.RequireLogin )
@@ -701,73 +720,88 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.streamChanges , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
 	apidoc.MountStream( app , "POST" , "/api/dm/{user_id}" , apidoc.Op{
 		Summary: "Send direct message",
+		Description: "Send a player a direct message (list_team has the ids).",
 		Tag: "Direct messages",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SendDM , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/dm/{user_id}/close" , apidoc.Op{
 		Summary: "Close direct message",
+		Description: "Close a conversation's tab; the next message opens it again and nothing is deleted.",
 		Tag: "Direct messages",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.CloseDM , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/dm/{user_id}/open" , apidoc.Op{
 		Summary: "Open direct message",
+		Description: "Open your conversation with a player, starting one if there is none.",
 		Tag: "Direct messages",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.OpenDM , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/dm/{user_id}/read" , apidoc.Op{
 		Summary: "Mark direct messages read",
+		Description: "Mark a conversation read up to the message seq.",
 		Tag: "Direct messages",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.ReadDM , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/dm/{user_id}/{seq}/delete" , apidoc.Op{
 		Summary: "Delete direct message",
+		Description: "Delete a direct message you wrote.",
 		Tag: "Direct messages",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.DeleteDM , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/dm/{user_id}/{seq}/edit" , apidoc.Op{
 		Summary: "Edit direct message",
+		Description: "Change the text of a direct message you wrote.",
 		Tag: "Direct messages",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.EditDM , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/games" , apidoc.Op{
 		Summary: "List games",
+		Description: "Finished games, a page at a time; more says whether there are others after these.",
 		Tag: "Games",
-		Errors: []int{ 401 },
+		Errors: []int{ 400 , 401 },
 	} , handlers.ListGames , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/games/{game_id}" , apidoc.Op{
 		Summary: "Get game",
+		Description: "One finished game from the history.",
 		Tag: "Games",
 		Errors: []int{ 400 , 401 },
 	} , handlers.GetGame , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/games/{game_id}/delete" , apidoc.Op{
 		Summary: "Delete game",
+		Description: "Remove a finished game from the history for good. For the owner and instance admins.",
 		Tag: "Games",
-		Role: apidoc.Admin,
-		Errors: []int{ 400 , 401 , 403 , 404 },
-	} , handlers.DeleteGame , handlers.Guard.RequireAdmin , handlers.Guard.RequireInstanceAdmin )
+		Access: apidoc.SessionOnly,
+		Role: apidoc.InstanceAdmin,
+		Errors: []int{ 400 , 403 , 404 },
+	} , handlers.DeleteGame , handlers.Guard.RequireInstanceAdmin )
 	apidoc.MountStream( app , "GET" , "/api/global" , apidoc.Op{
 		Summary: "Get global",
+		Description: "The chat everyone shares, who is online, your direct messages and your invitations.",
 		Tag: "Global chat",
 		Errors: []int{ 401 },
 	} , handlers.GetGlobal , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/global/chat" , apidoc.Op{
 		Summary: "Global chat",
+		Description: "Say something in the chat everyone shares.",
 		Tag: "Global chat",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.GlobalChat , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/global/chat/{seq}/delete" , apidoc.Op{
 		Summary: "Delete global chat",
+		Description: "Delete a line you wrote in the shared chat.",
 		Tag: "Global chat",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.DeleteGlobalChat , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/global/chat/{seq}/edit" , apidoc.Op{
 		Summary: "Edit global chat",
+		Description: "Change the text of a line you wrote in the shared chat.",
 		Tag: "Global chat",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.EditGlobalChat , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/global/events" , apidoc.Op{
 		Summary: "Global events",
 		Tag: "Global chat",
+		MCPHTTP: "A stream of events, which an MCP reply cannot carry; get_global gives the same picture.",
 		Errors: []int{ 401 },
 	} , handlers.GlobalEvents , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "GET" , "/api/health" , apidoc.Op{
@@ -777,6 +811,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.getHealth )
 	apidoc.MountStream( app , "POST" , "/api/invite" , apidoc.Op{
 		Summary: "Invite player",
+		Description: "Hold a seat for a player as your partner or opponent (as), at the waiting table table_id where you sit, or at a new one called name. They get a notice.",
 		Tag: "Direct messages",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.InvitePlayer , handlers.Guard.RequireLogin )
@@ -919,6 +954,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	apidoc.MountStream( app , "GET" , "/api/lobby/events" , apidoc.Op{
 		Summary: "Lobby events",
 		Tag: "Lobby",
+		MCPHTTP: "A stream of events, which an MCP reply cannot carry; list_tables gives the same list.",
 		Errors: []int{ 401 },
 	} , handlers.LobbyEvents , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "POST" , "/api/login" , apidoc.Op{
@@ -947,6 +983,22 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		MCPHTTP: "The browser's own activity reports (track.js), not an action.",
 		Errors: []int{ 400 , 401 , 403 , 404 },
 	} , handlers.recordUIEvents , handlers.featureGuards()[ "logs" ] , handlers.Guard.RequireLogin )
+	apidoc.MountStream( app , "GET" , "/api/mcp.json" , apidoc.Op{
+		Summary: "The MCP tools: every tool /mcp has, its arguments, and the route it stands for",
+		Tag: "Monitoring",
+		Feature: "mcp",
+		MCPHTTP: "The MCP reference itself; tools/list gives the same list.",
+		ReplyType: "application/json",
+		Errors: []int{ 401 , 404 },
+	} , handlers.getMCPManifest , handlers.featureGuards()[ "mcp" ] , handlers.Guard.RequireLogin )
+	apidoc.MountStream( app , "GET" , "/api/mcp.md" , apidoc.Op{
+		Summary: "The MCP tools as Markdown tables for people",
+		Tag: "Monitoring",
+		Feature: "mcp",
+		MCPHTTP: "The MCP reference itself, for people; tools/list gives the same list.",
+		ReplyType: "text/markdown",
+		Errors: []int{ 401 , 404 },
+	} , handlers.getMCPDoc , handlers.featureGuards()[ "mcp" ] , handlers.Guard.RequireLogin )
 	apidoc.Mount( app , "GET" , "/api/me" , apidoc.Op{
 		Summary: "Who am I",
 		Description: "The account this API key belongs to, the role it acts with (role -- never higher than the key's own scope), and the account's own role.",
@@ -1203,6 +1255,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.ownerStorage , handlers.Guard.RequireOwner , handlers.Guard.RequireControl )
 	apidoc.MountStream( app , "GET" , "/api/players/{user_id}/presence" , apidoc.Op{
 		Summary: "Player presence",
+		Description: "Whether a player is online, and whether and since when they have been idle.",
 		Tag: "Global chat",
 		Errors: []int{ 400 , 401 },
 	} , handlers.PlayerPresence , handlers.Guard.RequireLogin )
@@ -1218,6 +1271,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.portalOwnerLoginLink , handlers.featureGuards()[ "api_keys" ] , handlers.Guard.RequireAPIKey , handlers.Guard.RequireAdmin , handlers.RequirePortal )
 	apidoc.MountStream( app , "GET" , "/api/profile/options" , apidoc.Op{
 		Summary: "Get profile options",
+		Description: "The icons and colors a player, or a computer player, may have.",
 		Tag: "Account",
 		Errors: []int{ 401 },
 	} , handlers.GetProfileOptions , handlers.Guard.RequireLogin )
@@ -1259,6 +1313,7 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.GetJoin )
 	apidoc.MountStream( app , "POST" , "/api/table-join/{code}" , apidoc.Op{
 		Summary: "Join table",
+		Description: "Open the table a join code leads to and take its first free seat. With none free but a computer player there, this asks the host to let you take its seat (requested). Answers with table_id.",
 		Tag: "Join",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.JoinTable , handlers.Guard.RequireLogin )
@@ -1271,91 +1326,109 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.JoinSignup , sameOrigin( joinElsewhere ) )
 	apidoc.MountStream( app , "GET" , "/api/tables" , apidoc.Op{
 		Summary: "List tables",
+		Description: "Every open table: its status, seats, options and scores, your own first, then those with a free seat.",
 		Tag: "Tables",
 		Errors: []int{ 401 },
 	} , handlers.ListTables , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables" , apidoc.Op{
 		Summary: "Create table",
+		Description: "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). Then fill the seats and call start_table. Answers with your view of the table.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.CreateTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}" , apidoc.Op{
 		Summary: "Get table",
+		Description: "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 },
 	} , handlers.GetTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/assign" , apidoc.Op{
 		Summary: "Assign seat",
+		Description: "Hold an empty seat for someone who already has an account (list_team has the ids). For the host, and anyone allowed to invite.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.AssignSeat , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/auto-play" , apidoc.Op{
 		Summary: "Set auto play",
+		Description: "Have your cards played for you for the rest of this hand (on true), or stop (false).",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetAutoPlay , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/bid" , apidoc.Op{
 		Summary: "Bid",
+		Description: "Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Bid , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/bot" , apidoc.Op{
 		Summary: "Add bot",
+		Description: "Put a computer player in an empty seat. level is easy, normal, skilled, hard, expert or master.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.AddBot , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/bot/level" , apidoc.Op{
 		Summary: "Set seat bot level",
+		Description: "Change how well the computer player in a seat plays: easy, normal, skilled, hard, expert or master. The host's or an admin's call.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetSeatBotLevel , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/bot/remove" , apidoc.Op{
 		Summary: "Remove bot",
+		Description: "Take the computer player out of a seat.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.RemoveBot , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/bury" , apidoc.Op{
 		Summary: "Bury",
+		Description: "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are written as in get_table.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Bury , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/chat" , apidoc.Op{
 		Summary: "Chat at table",
+		Description: "Say something in a table's chat.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.ChatAtTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/chat/{seq}/delete" , apidoc.Op{
 		Summary: "Delete chat at table",
+		Description: "Delete a line you wrote in a table's chat.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.DeleteChatAtTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/chat/{seq}/edit" , apidoc.Op{
 		Summary: "Edit chat at table",
+		Description: "Change the text of a line you wrote in a table's chat.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.EditChatAtTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/continue" , apidoc.Op{
 		Summary: "Continue hand",
+		Description: "Say you are ready for the next hand once one is over.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.ContinueHand , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/delete" , apidoc.Op{
 		Summary: "Delete table",
+		Description: "Remove a table and its game for everyone. The call of the table's creator, its host or an admin.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.DeleteTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}/events" , apidoc.Op{
 		Summary: "Table events",
 		Tag: "Tables",
+		MCPHTTP: "A stream of events, which an MCP reply cannot carry; get_table gives the same view.",
 		Errors: []int{ 400 , 401 },
 	} , handlers.TableEvents , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}/hint" , apidoc.Op{
 		Summary: "Get hint",
+		Description: "The move a computer player would make in your seat. Nothing is played. For players given hints, at a table that allows them.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 },
 	} , handlers.GetHint , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}/history" , apidoc.Op{
 		Summary: "Get history",
+		Description: "The moves of a table's game, to step through with undo_move, redo_move and reset_table_to. For an admin, or a player allowed to undo at a table that allows it.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 },
 	} , handlers.GetHistory , handlers.Guard.RequireLogin , handlers.RequireRewind )
@@ -1367,112 +1440,134 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 	} , handlers.InviteToSeat , handlers.Guard.RequireLogin , handlers.Guard.RequireSession )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/leave" , apidoc.Op{
 		Summary: "Leave table",
+		Description: "Give up your seat. In the middle of a game the table waits until someone takes the seat; when the last person leaves, the table may go.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.LeaveTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/observers" , apidoc.Op{
 		Summary: "Set table observers",
+		Description: "Whether people watching this table may see every hand.",
 		Tag: "Tables",
 		Role: apidoc.Admin,
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetTableObservers , handlers.Guard.RequireAdmin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/play" , apidoc.Op{
 		Summary: "Play card",
+		Description: "Play one card on your turn, from game.legal in get_table.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.PlayCard , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/powers" , apidoc.Op{
 		Summary: "Set table powers",
+		Description: "Allow or stop reshuffles, hints and undo at this table. Players still need the power on their account; what is left out stays as it is. For the table's creator, its host or an admin.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetTablePowers , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}/record" , apidoc.Op{
 		Summary: "Get record",
+		Description: "The game so far, hand by hand and trick by trick.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 },
 	} , handlers.GetRecord , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/redo" , apidoc.Op{
 		Summary: "Redo",
+		Description: "Play the next undone move again.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Redo , handlers.Guard.RequireLogin , handlers.RequireRewind )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/reset" , apidoc.Op{
 		Summary: "Reset to",
+		Description: "Put the game back to how it stood after its first `to` moves. It is held until resume_table.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.ResetTo , handlers.Guard.RequireLogin , handlers.RequireRewind )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/reshuffle" , apidoc.Op{
 		Summary: "Reshuffle",
+		Description: "Deal the hand again, before you have bid or passed in it. For an admin, or a player allowed to at a table that allows it.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Reshuffle , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/restart" , apidoc.Op{
 		Summary: "Restart table",
+		Description: "Start the game over with the same players, scores back to zero. The call of the table's creator, its host or an admin.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.RestartTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/resume" , apidoc.Op{
 		Summary: "Resume",
+		Description: "Let a held game go on from the move it stands at.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Resume , handlers.Guard.RequireLogin , handlers.RequireRewind )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/seat/look" , apidoc.Op{
 		Summary: "Set seat bot look",
+		Description: "Pick a computer player's emoji and color, from the ones get_profile_options lists. Empty is the plain robot.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetSeatBotLook , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/seat/remove" , apidoc.Op{
 		Summary: "Remove player",
+		Description: "Take someone else out of their seat: the host's or an admin's call.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.RemovePlayer , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/seat/rename" , apidoc.Op{
 		Summary: "Rename seat",
+		Description: "Give the player in a seat another name at this table only; an empty name gives them their own back. The host's or an admin's call.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.RenameSeat , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/seat/shuffle" , apidoc.Op{
 		Summary: "Shuffle seat bot",
+		Description: "Give the computer player in a seat a new random name, emoji and color.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.ShuffleSeatBot , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/seat/unshuffle" , apidoc.Op{
 		Summary: "Unshuffle seat bot",
+		Description: "Put back the name, emoji and color a computer player had before its last shuffle.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.UnshuffleSeatBot , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/sit" , apidoc.Op{
 		Summary: "Sit at table",
+		Description: "Take an empty seat, 0 to 3.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SitAtTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/start" , apidoc.Op{
 		Summary: "Start table",
+		Description: "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.StartTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/takeover" , apidoc.Op{
 		Summary: "Request takeover",
+		Description: "Ask the host to let you take over a computer player's seat.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.RequestTakeover , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/takeover/answer" , apidoc.Op{
 		Summary: "Answer takeover",
+		Description: "Say yes (accept true) or no to user_id, who asked to take over a computer player's seat: the host's or an admin's call.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.AnswerTakeover , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/takeover/cancel" , apidoc.Op{
 		Summary: "Cancel takeover",
+		Description: "Withdraw your request to take over a seat.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.CancelTakeover , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/trick-pause" , apidoc.Op{
 		Summary: "Set table trick pause",
+		Description: "How long a finished trick stays on this table, in milliseconds: 500, 800, 1100, 1500, 2000, 2500, 3000, 4000 or 5000, or 0 for the app's default.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetTableTrickPause , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/undo" , apidoc.Op{
 		Summary: "Undo",
+		Description: "Take the last move back. The game is held until resume_table.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Undo , handlers.Guard.RequireLogin , handlers.RequireRewind )
@@ -1513,4 +1608,761 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Access: apidoc.Public,
 		Errors: []int{ 400 },
 	} , handlers.GetWatchRecord )
+	apidoc.MountStream( app , "DELETE" , "/mcp" , apidoc.Op{
+		Summary: "Refused: this server keeps no sessions",
+		Tag: "Monitoring",
+		Access: apidoc.Public,
+		Feature: "mcp",
+		Status: 405,
+		Errors: []int{ 404 },
+	} , handlers.mcpSession , handlers.featureGuards()[ "mcp" ] )
+	apidoc.MountStream( app , "GET" , "/mcp" , apidoc.Op{
+		Summary: "Refused: this server has no stream",
+		Tag: "Monitoring",
+		Access: apidoc.Public,
+		Feature: "mcp",
+		Status: 405,
+		Errors: []int{ 404 },
+	} , handlers.mcpStream , handlers.featureGuards()[ "mcp" ] )
+	apidoc.MountStream( app , "POST" , "/mcp" , apidoc.Op{
+		Summary: "Model Context Protocol, at the key's role",
+		Tag: "Monitoring",
+		Access: apidoc.KeyOnly,
+		Feature: "mcp",
+		MCPHTTP: "The MCP endpoint itself.",
+		RawBody: mcpMessage{},
+		ReplyType: "application/json",
+		Errors: []int{ 400 , 401 , 403 , 404 },
+	} , handlers.serveMCP , handlers.featureGuards()[ "mcp" ] , handlers.Guard.RequireAPIKey )
+}
+
+// registerDeclaredTools registers the MCP tool of every route whose
+// @route(...) has mcp=, by tool name.
+func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/bot" , handlers.AddBot , mcp.Tool{
+		Name: "add_bot",
+		Title: "Add bot",
+		Description: "Put a computer player in an empty seat. level is easy, normal, skilled, hard, expert or master.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/cancel-login-link" , handlers.cancelLoginLink , mcp.Tool{
+		Name: "admin_cancel_login_link",
+		Title: "Stop an account's login link working (admin)",
+		Description: "Void an account's live login link without making a new one: a link that went somewhere it should not have. Devices it already signed in stay signed in; admin_revoke_access ends those too. Answers with removed: 0 or 1.",
+		Destructive: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/users/cancel-login-link" , "POST /api/admin/users/{user_id}/cancel-login-link" , handlers.cancelLoginLink , mcp.Tool{
+		Name: "admin_cancel_login_link_bulk",
+		Title: "Stop an account's login link working, for many at once (admin)",
+		Description: "Runs admin_cancel_login_link once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		Destructive: true,
+		AdminOnly: true,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/copy-from" , handlers.copyUserData , mcp.Tool{
+		Name: "admin_copy_user_data",
+		Title: "Copy another account's data into this one (admin)",
+		Description: "Copies what from_user_id made in the app (its themes and shortcuts, its files, and the app's own records) to user_id, as new records, in one step: all of it or none. Sessions, API keys, login and invite links, webhooks, the password, the PIN and two-factor are never copied. Themes and shortcuts are copied only to an account with none of its own. 409 when either account is the owner, an owner seat or a service account; the owner rule applies to both accounts. dry_run says what would be copied and writes nothing.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/invite-links" , handlers.createInviteLink , mcp.Tool{
+		Name: "admin_create_invite_link",
+		Title: "Create an invite link (admin)",
+		Description: "One link for a group: each person who opens it joins as a new account with role (user, the default, or viewer), up to max_uses people, for days days. Answers with join_url (shown only now) and the link's details. Revoking or deleting this API key switches the link off.",
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} , withJoinURL ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/mirrors" , handlers.createMirror , mcp.Tool{
+		Name: "admin_create_mirror",
+		Title: "Mirror one account's data into another (admin)",
+		Description: "Copies what from_user_id makes in the app to to_user_id, and keeps the copies current: new records, changes and deletes follow within about a minute. two_way mirrors to_user_id's back as well; when a record changed on both sides, the later change wins. Records that arrived through a mirror are never mirrored onward. The parts are copy-from's (themes and shortcuts are not mirrored); the refusals are copy-from's, plus 409 when the two accounts already have a mirror. The first sync runs now, and the reply carries its report.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users" , handlers.createUser , mcp.Tool{
+		Name: "admin_create_user",
+		Title: "Create an account (admin)",
+		Description: "Make a new account and its first login link, to hand to the person. role is admin, user or viewer (reads only). account_expires_at, when given, is when the account stops working. Answers with user_id and the link. Answers with login_url (open it to sign in; it works once unless max_uses says otherwise), expires_at and max_uses. Any older link the account could still use stops working; its signed-in devices stay signed in. Revoking or deleting this API key voids the link while it is unused, and signs out every device it signed in.",
+		AdminOnly: true,
+	} , withLoginLinkURL ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/view-links" , handlers.createUserViewLink , mcp.Tool{
+		Name: "admin_create_view_link",
+		Title: "Make a view link to an account (admin)",
+		Description: "A link that shows the account to whoever opens it, read-only, with no sign-in: what the person sees, minus their sign-in settings. It lasts 7 days and any number of visits unless you say otherwise. The owner rule applies; an owner seat and a service account have none. The path is shown only now.",
+		AdminOnly: true,
+	} , withViewURL ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/invite-links/{link_id}/delete" , handlers.deleteInviteLink , mcp.Tool{
+		Name: "admin_delete_invite_link",
+		Title: "Delete an invite link (admin)",
+		Description: "Take an invite link off the list and stop it working. The accounts it made stay. admin_restore_invite_link undoes it for a few minutes.",
+		Destructive: true,
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/invite-links/delete" , "POST /api/admin/invite-links/{link_id}/delete" , handlers.deleteInviteLink , mcp.Tool{
+		Name: "admin_delete_invite_link_bulk",
+		Title: "Delete an invite link, for many at once (admin)",
+		Description: "Runs admin_delete_invite_link once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		Destructive: true,
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/mirrors/{mirror_id}/delete" , handlers.deleteMirror , mcp.Tool{
+		Name: "admin_delete_mirror",
+		Title: "End a mirror (admin)",
+		Description: "The mirror stops. Its copies stay, as ordinary records of the account they are in, unless remove_copies is true.",
+		Destructive: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/delete" , handlers.deleteUser , mcp.Tool{
+		Name: "admin_delete_user",
+		Title: "Delete an account (admin)",
+		Description: "Remove an account for good, with its sessions, login link and API keys. Cannot be undone: admin_set_user_disabled is the reversible version. Only the owner deletes an admin; nobody deletes the owner or themselves.",
+		Destructive: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/users/delete" , "POST /api/admin/users/{user_id}/delete" , handlers.deleteUser , mcp.Tool{
+		Name: "admin_delete_user_bulk",
+		Title: "Delete an account, for many at once (admin)",
+		Description: "Runs admin_delete_user once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		Destructive: true,
+		AdminOnly: true,
+	} ) )
+	server.Register( mcp.ForRoute( "GET /api/admin/theme-defaults" , handlers.getThemeDefaults , mcp.Tool{
+		Name: "admin_get_theme_defaults",
+		Title: "Default themes (admin)",
+		Description: "The theme list everyone without their own list sees. themes is null while the built-in ones apply.",
+		ReadOnly: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "GET /api/admin/invite-links" , handlers.listInviteLinks , mcp.Tool{
+		Name: "admin_list_invite_links",
+		Title: "List invite links (admin)",
+		Description: "Group invite links, a page at a time: label, places used and left, expiry, and whether each still works. The links themselves are never shown again after creation. next is the offset of the following page, or null on the last one.",
+		ReadOnly: true,
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "GET /api/admin/mirrors" , handlers.listMirrors , mcp.Tool{
+		Name: "admin_list_mirrors",
+		Title: "Mirrors between accounts (admin)",
+		Description: "Every mirror, or with user_id only those that account is on, with each one's last sync, its report and any error.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "GET /api/admin/users/{user_id}/sessions" , handlers.listUserSessions , mcp.Tool{
+		Name: "admin_list_user_sessions",
+		Title: "An account's signed-in devices (admin)",
+		Description: "Where an account is signed in: every session, with when it started and was last seen. Addresses are shown to the owner and service accounts only. Nobody sees the owner's, and only the owner sees another admin's.",
+		ReadOnly: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "GET /api/admin/users" , handlers.listUsers , mcp.Tool{
+		Name: "admin_list_users",
+		Title: "List users (admin)",
+		Description: "Accounts, a page at a time, including disabled ones, with each one's role and which is the owner. next is the offset of the following page, or null on the last one.",
+		ReadOnly: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "GET /api/admin/users/{user_id}/view-links" , handlers.listUserViewLinks , mcp.Tool{
+		Name: "admin_list_view_links",
+		Title: "An account's view links (admin)",
+		Description: "The account's view links, newest first, with what each allows and whether it still opens the account. Revoked and expired ones stay listed for 30 days.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/reissue-login" , handlers.reissueLogin , mcp.Tool{
+		Name: "admin_reissue_login",
+		Title: "A new login link for an account (admin)",
+		Description: "For someone who lost their device or their link: a fresh login link for their account. Answers with login_url (open it to sign in; it works once unless max_uses says otherwise), expires_at and max_uses. Any older link the account could still use stops working; its signed-in devices stay signed in. Revoking or deleting this API key voids the link while it is unused, and signs out every device it signed in.",
+		AdminOnly: true,
+	} , withLoginLinkURL ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/invite-links/{link_id}/rename" , handlers.renameInviteLink , mcp.Tool{
+		Name: "admin_rename_invite_link",
+		Title: "Rename an invite link (admin)",
+		Description: "Change the label people see on an invite link's join page (1-80 characters). expect, when given, is the label you think it has now.",
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/rename" , handlers.renameUser , mcp.Tool{
+		Name: "admin_rename_user",
+		Title: "Rename someone (admin)",
+		Description: "Change another account's display name (1-80 characters). Only the owner, or an instance admin, renames an admin. expect, when given, is the name you think it has now; if it changed meanwhile the rename is refused with the current name.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/reset-two-factor" , handlers.resetTwoFactor , mcp.Tool{
+		Name: "admin_reset_two_factor",
+		Title: "Turn off an account's two-factor (admin)",
+		Description: "For someone who lost both their phone and their recovery codes: switches their two-factor sign-in off so a login link lets them in again. Only the owner resets an admin's; the owner's is reset from a shell.",
+		Destructive: true,
+		AdminOnly: true,
+		Enabled: handlers.twoFactorOn,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/users/reset-two-factor" , "POST /api/admin/users/{user_id}/reset-two-factor" , handlers.resetTwoFactor , mcp.Tool{
+		Name: "admin_reset_two_factor_bulk",
+		Title: "Turn off an account's two-factor, for many at once (admin)",
+		Description: "Runs admin_reset_two_factor once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		Destructive: true,
+		AdminOnly: true,
+		Enabled: handlers.twoFactorOn,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/invite-links/{link_id}/restore" , handlers.restoreInviteLink , mcp.Tool{
+		Name: "admin_restore_invite_link",
+		Title: "Undo deleting an invite link (admin)",
+		Description: "Bring back an invite link deleted in the last few minutes, working as before. The link then counts as this key's: revoking the key switches it off.",
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/invite-links/restore" , "POST /api/admin/invite-links/{link_id}/restore" , handlers.restoreInviteLink , mcp.Tool{
+		Name: "admin_restore_invite_link_bulk",
+		Title: "Undo deleting an invite link, for many at once (admin)",
+		Description: "Runs admin_restore_invite_link once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/revoke-access" , handlers.revokeAccess , mcp.Tool{
+		Name: "admin_revoke_access",
+		Title: "Revoke a user's access (admin)",
+		Description: "For an account that may be compromised: ends every session and voids its live login link and every API key it holds, at once. The account stays enabled; admin_reissue_login lets its owner back in. The owner and your own account cannot be revoked.",
+		Destructive: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/users/revoke-access" , "POST /api/admin/users/{user_id}/revoke-access" , handlers.revokeAccess , mcp.Tool{
+		Name: "admin_revoke_access_bulk",
+		Title: "Revoke a user's access, for many at once (admin)",
+		Description: "Runs admin_revoke_access once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		Destructive: true,
+		AdminOnly: true,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/invite-links/{link_id}/revoke" , handlers.revokeInviteLink , mcp.Tool{
+		Name: "admin_revoke_invite_link",
+		Title: "Switch off an invite link (admin)",
+		Description: "Stop an invite link from letting anyone else join or sign in through it. Accounts it already made keep working. Cannot be switched back on.",
+		Destructive: true,
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/invite-links/revoke" , "POST /api/admin/invite-links/{link_id}/revoke" , handlers.revokeInviteLink , mcp.Tool{
+		Name: "admin_revoke_invite_link_bulk",
+		Title: "Switch off an invite link, for many at once (admin)",
+		Description: "Runs admin_revoke_invite_link once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		Destructive: true,
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/sessions/{session_id}/revoke" , handlers.revokeUserSession , mcp.Tool{
+		Name: "admin_revoke_user_session",
+		Title: "Sign out one of an account's devices (admin)",
+		Description: "End one of an account's sessions, rather than all of them with admin_revoke_access.",
+		Destructive: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/users/sessions/revoke" , "POST /api/admin/users/{user_id}/sessions/{session_id}/revoke" , handlers.revokeUserSession , mcp.Tool{
+		Name: "admin_revoke_user_session_bulk",
+		Title: "Sign out one of an account's devices, for many at once (admin)",
+		Description: "Runs admin_revoke_user_session once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		Destructive: true,
+		AdminOnly: true,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/view-links/{link_id}/revoke" , handlers.revokeUserViewLink , mcp.Tool{
+		Name: "admin_revoke_view_link",
+		Title: "Stop an account's view link (admin)",
+		Description: "The link stops working, and every view it has open ends. The owner rule applies.",
+		Destructive: true,
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/invite-links/{link_id}/limits" , handlers.setInviteLinkLimits , mcp.Tool{
+		Name: "admin_set_invite_link_limits",
+		Title: "Change an invite link's places and expiry (admin)",
+		Description: "Set how many people the link may take in (never fewer than have joined) and, when days is given, a new expiry counted from now. The link then counts as this key's: revoking the key switches it off.",
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/observers" , handlers.SetTableObservers , mcp.Tool{
+		Name: "admin_set_table_observers",
+		Title: "Set table observers (admin)",
+		Description: "Whether people watching this table may see every hand.",
+		AdminOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/theme-defaults" , handlers.setThemeDefaults , mcp.Tool{
+		Name: "admin_set_theme_defaults",
+		Title: "Replace the default themes (admin)",
+		Description: "Replace the theme list everyone without their own list sees, 1 to 40 themes in the Theme schema of the API reference. null puts the built-in themes back.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/admin/users/{user_id}/avatar" , handlers.AdminSetAvatar , mcp.Tool{
+		Name: "admin_set_user_avatar",
+		Title: "Admin set avatar (admin)",
+		Description: "Pick someone's icon and color for them, from the ones get_profile_options lists.",
+		AdminOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/admin/users/{user_id}/can-hint" , handlers.SetUserCanHint , mcp.Tool{
+		Name: "admin_set_user_can_hint",
+		Title: "Set user can hint (admin)",
+		Description: "Let a player use hints, or stop them.",
+		AdminOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/admin/users/{user_id}/can-invite" , handlers.SetUserCanInvite , mcp.Tool{
+		Name: "admin_set_user_can_invite",
+		Title: "Set user can invite (admin)",
+		Description: "Let a player bring new people in, from an empty seat or with sign-up links, or stop them.",
+		AdminOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/admin/users/{user_id}/can-reshuffle" , handlers.SetUserCanReshuffle , mcp.Tool{
+		Name: "admin_set_user_can_reshuffle",
+		Title: "Set user can reshuffle (admin)",
+		Description: "Let a player deal a hand again before they bid, or stop them.",
+		AdminOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/admin/users/{user_id}/can-undo" , handlers.SetUserCanUndo , mcp.Tool{
+		Name: "admin_set_user_can_undo",
+		Title: "Set user can undo (admin)",
+		Description: "Let a player step through the moves of the games they sit in, or stop them.",
+		AdminOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/disabled" , handlers.setUserDisabled , mcp.Tool{
+		Name: "admin_set_user_disabled",
+		Title: "Disable or enable a user (admin)",
+		Description: "Switch an account off (disabled: true) or back on (false). Disabling signs it out everywhere and voids its live login link; its API keys stop working while it is off. Reversible. The owner and your own account cannot be disabled.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/users/disabled" , "POST /api/admin/users/{user_id}/disabled" , handlers.setUserDisabled , mcp.Tool{
+		Name: "admin_set_user_disabled_bulk",
+		Title: "Disable or enable a user, for many at once (admin)",
+		Description: "Runs admin_set_user_disabled once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		AdminOnly: true,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/expiry" , handlers.setUserExpiry , mcp.Tool{
+		Name: "admin_set_user_expiry",
+		Title: "Set when an account expires (admin)",
+		Description: "expires_at is when the account stops working (RFC 3339), or null for never. Once it passes the account counts as disabled: sign-in, its sessions and its keys stop, and housekeeping disables it and revokes its access. A later expiry does not re-enable an account housekeeping already disabled. It must be in the future. The owner's account never expires, nobody sets their own, and only the owner sets an admin's.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/role" , handlers.setUserRole , mcp.Tool{
+		Name: "admin_set_user_role",
+		Title: "Change an account's role (admin)",
+		Description: "Make an account an admin, an ordinary user, or a viewer, who may read but change nothing. Only the owner takes an admin's rights away; the owner is always an admin, and nobody changes their own role. Becoming an admin ends the account's sessions and live login link. Inside an instance, only the owner makes or unmakes an instance_admin, and an instance_admin may take an admin's rights away.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/users/role" , "POST /api/admin/users/{user_id}/role" , handlers.setUserRole , mcp.Tool{
+		Name: "admin_set_user_role_bulk",
+		Title: "Change an account's role, for many at once (admin)",
+		Description: "Runs admin_set_user_role once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		AdminOnly: true,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/users/{user_id}/theme" , handlers.setUserTheme , mcp.Tool{
+		Name: "admin_set_user_theme",
+		Title: "Give an account a theme (admin)",
+		Description: "Put one theme (the Theme schema) on another account and make it the one it uses. It starts from the list the account sees now (its own, else the defaults, else the built-in ones), replaces the theme with the same id or adds it at the end (at most 40), and saves that as the account's own list. Only the owner does this to an admin, and nobody to the owner.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/invite-links/{link_id}/switch-on" , handlers.switchOnInviteLink , mcp.Tool{
+		Name: "admin_switch_on_invite_link",
+		Title: "Switch an invite link back on (admin)",
+		Description: "Undo admin_revoke_invite_link: anyone still holding the link can use it again. The link then counts as this key's: revoking the key switches it off.",
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/admin/invite-links/switch-on" , "POST /api/admin/invite-links/{link_id}/switch-on" , handlers.switchOnInviteLink , mcp.Tool{
+		Name: "admin_switch_on_invite_link_bulk",
+		Title: "Switch an invite link back on, for many at once (admin)",
+		Description: "Runs admin_switch_on_invite_link once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		AdminOnly: true,
+		Enabled: handlers.inviteLinksOn,
+	} ) )
+	server.Register( mcp.ForRoute( "POST /api/admin/mirrors/{mirror_id}/sync" , handlers.syncMirror , mcp.Tool{
+		Name: "admin_sync_mirror",
+		Title: "Bring a mirror up to date now (admin)",
+		Description: "Runs the mirror's sync now and answers with it; the sync also runs on its own every 30 seconds or so.",
+		AdminOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/takeover/answer" , handlers.AnswerTakeover , mcp.Tool{
+		Name: "answer_takeover",
+		Title: "Answer takeover",
+		Description: "Say yes (accept true) or no to user_id, who asked to take over a computer player's seat: the host's or an admin's call.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/assign" , handlers.AssignSeat , mcp.Tool{
+		Name: "assign_seat",
+		Title: "Assign seat",
+		Description: "Hold an empty seat for someone who already has an account (list_team has the ids). For the host, and anyone allowed to invite.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/bid" , handlers.Bid , mcp.Tool{
+		Name: "bid",
+		Title: "Bid",
+		Description: "Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/bury" , handlers.Bury , mcp.Tool{
+		Name: "bury",
+		Title: "Bury",
+		Description: "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are written as in get_table.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/account/login-link/cancel" , handlers.cancelMyLoginLink , mcp.Tool{
+		Name: "cancel_my_login_link",
+		Title: "Stop your own login link working",
+		Description: "Void your account's live login link without making a new one. Devices it already signed in stay signed in. Answers with removed: 0 or 1.",
+		Destructive: true,
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/takeover/cancel" , handlers.CancelTakeover , mcp.Tool{
+		Name: "cancel_takeover",
+		Title: "Cancel takeover",
+		Description: "Withdraw your request to take over a seat.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/chat" , handlers.ChatAtTable , mcp.Tool{
+		Name: "chat_at_table",
+		Title: "Chat at table",
+		Description: "Say something in a table's chat.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/dm/{user_id}/close" , handlers.CloseDM , mcp.Tool{
+		Name: "close_direct_messages",
+		Title: "Close direct message",
+		Description: "Close a conversation's tab; the next message opens it again and nothing is deleted.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/continue" , handlers.ContinueHand , mcp.Tool{
+		Name: "continue_hand",
+		Title: "Continue hand",
+		Description: "Say you are ready for the next hand once one is over.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/account/login-link" , handlers.createMyLoginLink , mcp.Tool{
+		Name: "create_my_login_link",
+		Title: "A login link for yourself",
+		Description: "A link that signs your own account in on a browser or another device. An API key may ask only if your account let it, from a browser session (POST /api/keys/{key_id}/sign-in); its link works once, for at most 15 minutes. Only works if this key was allowed to make sign-in links, on the API keys card. Answers with login_url (open it to sign in; it works once, for at most 15 minutes), expires_at and max_uses. Any older link the account could still use stops working; its signed-in devices stay signed in. Revoking or deleting this API key voids the link while it is unused, and signs out every device it signed in.",
+	} , withLoginLinkURL ) )
+	server.Register( mcp.ForStream( "POST /api/tables" , handlers.CreateTable , mcp.Tool{
+		Name: "create_table",
+		Title: "Create table",
+		Description: "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). Then fill the seats and call start_table. Answers with your view of the table.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/account/backgrounds/{background_id}/delete" , handlers.deleteBackground , mcp.Tool{
+		Name: "delete_background",
+		Title: "Delete a table picture",
+		Description: "Delete one of your own pictures (an admin may delete shared ones too). Your themes that used it, and for a shared one the default themes, go back to the look underneath.",
+		Destructive: true,
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/dm/{user_id}/{seq}/delete" , handlers.DeleteDM , mcp.Tool{
+		Name: "delete_direct_message",
+		Title: "Delete direct message",
+		Description: "Delete a direct message you wrote.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/global/chat/{seq}/delete" , handlers.DeleteGlobalChat , mcp.Tool{
+		Name: "delete_global_chat",
+		Title: "Delete global chat",
+		Description: "Delete a line you wrote in the shared chat.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/delete" , handlers.DeleteTable , mcp.Tool{
+		Name: "delete_table",
+		Title: "Delete table",
+		Description: "Remove a table and its game for everyone. The call of the table's creator, its host or an admin.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/chat/{seq}/delete" , handlers.DeleteChatAtTable , mcp.Tool{
+		Name: "delete_table_chat",
+		Title: "Delete chat at table",
+		Description: "Delete a line you wrote in a table's chat.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/dm/{user_id}/{seq}/edit" , handlers.EditDM , mcp.Tool{
+		Name: "edit_direct_message",
+		Title: "Edit direct message",
+		Description: "Change the text of a direct message you wrote.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/global/chat/{seq}/edit" , handlers.EditGlobalChat , mcp.Tool{
+		Name: "edit_global_chat",
+		Title: "Edit global chat",
+		Description: "Change the text of a line you wrote in the shared chat.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/chat/{seq}/edit" , handlers.EditChatAtTable , mcp.Tool{
+		Name: "edit_table_chat",
+		Title: "Edit chat at table",
+		Description: "Change the text of a line you wrote in a table's chat.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/games/{game_id}" , handlers.GetGame , mcp.Tool{
+		Name: "get_game",
+		Title: "Get game",
+		Description: "One finished game from the history.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/global" , handlers.GetGlobal , mcp.Tool{
+		Name: "get_global",
+		Title: "Get global",
+		Description: "The chat everyone shares, who is online, your direct messages and your invitations.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/tables/{table_id}/hint" , handlers.GetHint , mcp.Tool{
+		Name: "get_hint",
+		Title: "Get hint",
+		Description: "The move a computer player would make in your seat. Nothing is played. For players given hints, at a table that allows them.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/players/{user_id}/presence" , handlers.PlayerPresence , mcp.Tool{
+		Name: "get_player_presence",
+		Title: "Player presence",
+		Description: "Whether a player is online, and whether and since when they have been idle.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/profile/options" , handlers.GetProfileOptions , mcp.Tool{
+		Name: "get_profile_options",
+		Title: "Get profile options",
+		Description: "The icons and colors a player, or a computer player, may have.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/tables/{table_id}" , handlers.GetTable , mcp.Tool{
+		Name: "get_table",
+		Title: "Get table",
+		Description: "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/tables/{table_id}/history" , handlers.GetHistory , mcp.Tool{
+		Name: "get_table_history",
+		Title: "Get history",
+		Description: "The moves of a table's game, to step through with undo_move, redo_move and reset_table_to. For an admin, or a player allowed to undo at a table that allows it.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/tables/{table_id}/record" , handlers.GetRecord , mcp.Tool{
+		Name: "get_table_record",
+		Title: "Get record",
+		Description: "The game so far, hand by hand and trick by trick.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/invite" , handlers.InvitePlayer , mcp.Tool{
+		Name: "invite_player",
+		Title: "Invite player",
+		Description: "Hold a seat for a player as your partner or opponent (as), at the waiting table table_id where you sit, or at a new one called name. They get a notice.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/table-join/{code}" , handlers.JoinTable , mcp.Tool{
+		Name: "join_table_by_code",
+		Title: "Join table",
+		Description: "Open the table a join code leads to and take its first free seat. With none free but a computer player there, this asks the host to let you take its seat (requested). Answers with table_id.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/account/sessions/{session_id}/label" , handlers.labelMySession , mcp.Tool{
+		Name: "label_my_session",
+		Title: "Name one of your devices",
+		Description: "Give one of your devices a name (at most 80 characters; empty clears it). expect, when given, is the name you think it has now.",
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/leave" , handlers.LeaveTable , mcp.Tool{
+		Name: "leave_table",
+		Title: "Leave table",
+		Description: "Give up your seat. In the middle of a game the table waits until someone takes the seat; when the last person leaves, the table may go.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/games" , handlers.ListGames , mcp.Tool{
+		Name: "list_games",
+		Title: "List games",
+		Description: "Finished games, a page at a time; more says whether there are others after these.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "GET /api/account/backgrounds" , handlers.listBackgrounds , mcp.Tool{
+		Name: "list_my_backgrounds",
+		Title: "Your table pictures",
+		Description: "The pictures you may put on the game table in a theme: your own, then the ones an admin shared for the default themes.",
+		ReadOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "GET /api/account/sessions" , handlers.listMySessions , mcp.Tool{
+		Name: "list_my_sessions",
+		Title: "Your signed-in devices",
+		Description: "Where your account is signed in, a page at a time: id, when it started and was last seen, the browser, and the name you gave it. Through an API key no device is current. next is the offset of the following page, or null on the last one.",
+		ReadOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForStream( "GET /api/tables" , handlers.ListTables , mcp.Tool{
+		Name: "list_tables",
+		Title: "List tables",
+		Description: "Every open table: its status, seats, options and scores, your own first, then those with a free seat.",
+		ReadOnly: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "GET /api/team" , handlers.listTeam , mcp.Tool{
+		Name: "list_team",
+		Title: "List team",
+		Description: "People with an active account, a page at a time: id and display name. Use the id wherever another tool asks for a user. next is the offset of the following page, or null on the last one.",
+		ReadOnly: true,
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/dm/{user_id}/read" , handlers.ReadDM , mcp.Tool{
+		Name: "mark_direct_messages_read",
+		Title: "Mark direct messages read",
+		Description: "Mark a conversation read up to the message seq.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/keys/self/mint" , handlers.mintAgentKey , mcp.Tool{
+		Name: "mint_api_key",
+		Title: "Make a short-lived key for an agent",
+		Description: "Makes an agent key: acts as the same account as the calling key, an hour by default (expires_in_minutes, 1-1440, never past the calling key's expiry), with the calling key's role or a lower one. Use it to call this HTTP API directly, with Authorization: Bearer <credential>, for bulk work, large data or a route that has no MCP tool. It is revoked with the calling key, cannot make agent keys itself, and a key holds at most 5 live ones. Answers the key and its credential (shown only now), the server's base_url, the API reference's address and the address that revokes it.",
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/dm/{user_id}/open" , handlers.OpenDM , mcp.Tool{
+		Name: "open_direct_messages",
+		Title: "Open direct message",
+		Description: "Open your conversation with a player, starting one if there is none.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/play" , handlers.PlayCard , mcp.Tool{
+		Name: "play_card",
+		Title: "Play card",
+		Description: "Play one card on your turn, from game.legal in get_table.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/redo" , handlers.Redo , mcp.Tool{
+		Name: "redo_move",
+		Title: "Redo",
+		Description: "Play the next undone move again.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/bot/remove" , handlers.RemoveBot , mcp.Tool{
+		Name: "remove_bot",
+		Title: "Remove bot",
+		Description: "Take the computer player out of a seat.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/seat/remove" , handlers.RemovePlayer , mcp.Tool{
+		Name: "remove_player",
+		Title: "Remove player",
+		Description: "Take someone else out of their seat: the host's or an admin's call.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/account/rename" , handlers.renameAccount , mcp.Tool{
+		Name: "rename_account",
+		Title: "Rename your account",
+		Description: "Change your own display name (1-80 characters). expect, when given, is the name you think it has now; if someone changed it meanwhile the rename is refused with the current name, so nothing is overwritten unseen.",
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/seat/rename" , handlers.RenameSeat , mcp.Tool{
+		Name: "rename_seat",
+		Title: "Rename seat",
+		Description: "Give the player in a seat another name at this table only; an empty name gives them their own back. The host's or an admin's call.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/takeover" , handlers.RequestTakeover , mcp.Tool{
+		Name: "request_takeover",
+		Title: "Request takeover",
+		Description: "Ask the host to let you take over a computer player's seat.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/reset" , handlers.ResetTo , mcp.Tool{
+		Name: "reset_table_to",
+		Title: "Reset to",
+		Description: "Put the game back to how it stood after its first `to` moves. It is held until resume_table.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/reshuffle" , handlers.Reshuffle , mcp.Tool{
+		Name: "reshuffle",
+		Title: "Reshuffle",
+		Description: "Deal the hand again, before you have bid or passed in it. For an admin, or a player allowed to at a table that allows it.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/restart" , handlers.RestartTable , mcp.Tool{
+		Name: "restart_table",
+		Title: "Restart table",
+		Description: "Start the game over with the same players, scores back to zero. The call of the table's creator, its host or an admin.",
+		Destructive: true,
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/resume" , handlers.Resume , mcp.Tool{
+		Name: "resume_table",
+		Title: "Resume",
+		Description: "Let a held game go on from the move it stands at.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/account/sessions/revoke-others" , handlers.revokeMyOtherSessions , mcp.Tool{
+		Name: "revoke_my_other_sessions",
+		Title: "Sign out all your devices",
+		Description: "End every session your account has: through an API key there is no current device to keep, so every browser signs in again. API keys keep working. Answers with how many were removed.",
+		Destructive: true,
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/account/sessions/{session_id}/revoke" , handlers.revokeMySession , mcp.Tool{
+		Name: "revoke_my_session",
+		Title: "Sign out one of your devices",
+		Description: "End one of your signed-in sessions; that browser has to sign in again.",
+		Destructive: true,
+	} , nil ) )
+	server.Register( mcp.ForBulk( "POST /api/bulk/account/sessions/revoke" , "POST /api/account/sessions/{session_id}/revoke" , handlers.revokeMySession , mcp.Tool{
+		Name: "revoke_my_session_bulk",
+		Title: "Sign out one of your devices, for many at once",
+		Description: "Runs revoke_my_session once per item: items holds each call's arguments, shared the arguments they have in common (an item's own win). In order; one failing does not stop the rest, and the reply says how each went. At most 100 items.",
+		Destructive: true,
+	} ) )
+	server.Register( mcp.ForStream( "POST /api/dm/{user_id}" , handlers.SendDM , mcp.Tool{
+		Name: "send_direct_message",
+		Title: "Send direct message",
+		Description: "Send a player a direct message (list_team has the ids).",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/global/chat" , handlers.GlobalChat , mcp.Tool{
+		Name: "send_global_chat",
+		Title: "Global chat",
+		Description: "Say something in the chat everyone shares.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/auto-play" , handlers.SetAutoPlay , mcp.Tool{
+		Name: "set_auto_play",
+		Title: "Set auto play",
+		Description: "Have your cards played for you for the rest of this hand (on true), or stop (false).",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/account/avatar" , handlers.SetAvatar , mcp.Tool{
+		Name: "set_avatar",
+		Title: "Set avatar",
+		Description: "Pick your icon and color, from the ones get_profile_options lists.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/bot/level" , handlers.SetSeatBotLevel , mcp.Tool{
+		Name: "set_bot_level",
+		Title: "Set seat bot level",
+		Description: "Change how well the computer player in a seat plays: easy, normal, skilled, hard, expert or master. The host's or an admin's call.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/seat/look" , handlers.SetSeatBotLook , mcp.Tool{
+		Name: "set_bot_look",
+		Title: "Set seat bot look",
+		Description: "Pick a computer player's emoji and color, from the ones get_profile_options lists. Empty is the plain robot.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/account/auto-play-level" , handlers.SetAutoPlayLevel , mcp.Tool{
+		Name: "set_my_auto_play_level",
+		Title: "Set auto play level",
+		Description: "The level auto play plays your cards at: easy, normal, skilled, hard, expert or master.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/account/bot-level" , handlers.SetBotLevel , mcp.Tool{
+		Name: "set_my_bot_level",
+		Title: "Set bot level",
+		Description: "Your default level for the computer players you add: easy, normal, skilled, hard, expert or master.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/account/hint-level" , handlers.SetHintLevel , mcp.Tool{
+		Name: "set_my_hint_level",
+		Title: "Set hint level",
+		Description: "The level hints are given to you at: easy, normal, skilled, hard, expert or master.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/account/partner-bot-outbids" , handlers.SetPartnerBotOutbids , mcp.Tool{
+		Name: "set_partner_bot_outbids",
+		Title: "Set partner bot outbids",
+		Description: "Whether a computer partner may keep raising your bid once both opponents have passed.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/powers" , handlers.SetTablePowers , mcp.Tool{
+		Name: "set_table_powers",
+		Title: "Set table powers",
+		Description: "Allow or stop reshuffles, hints and undo at this table. Players still need the power on their account; what is left out stays as it is. For the table's creator, its host or an admin.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/trick-pause" , handlers.SetTableTrickPause , mcp.Tool{
+		Name: "set_table_trick_pause",
+		Title: "Set table trick pause",
+		Description: "How long a finished trick stays on this table, in milliseconds: 500, 800, 1100, 1500, 2000, 2500, 3000, 4000 or 5000, or 0 for the app's default.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "POST /api/account/theme" , handlers.setMyTheme , mcp.Tool{
+		Name: "set_theme",
+		Title: "Pick your theme",
+		Description: "Switch to another theme from your list (or the defaults), by its id.",
+	} , nil ) )
+	server.Register( mcp.ForRoute( "POST /api/account/themes" , handlers.setMyThemes , mcp.Tool{
+		Name: "set_themes",
+		Title: "Replace your own themes",
+		Description: "Replace your whole list of color themes (1 to 40) and pick the one you use. themes: null goes back to following the app's defaults. A theme is the Theme schema in the API reference (config/api.json): id, name, mode light|dark, accent, second, and optional colors as #rrggbb. whoami shows the current list.",
+	} , nil ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/seat/shuffle" , handlers.ShuffleSeatBot , mcp.Tool{
+		Name: "shuffle_bot_look",
+		Title: "Shuffle seat bot",
+		Description: "Give the computer player in a seat a new random name, emoji and color.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/sit" , handlers.SitAtTable , mcp.Tool{
+		Name: "sit_at_table",
+		Title: "Sit at table",
+		Description: "Take an empty seat, 0 to 3.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/start" , handlers.StartTable , mcp.Tool{
+		Name: "start_table",
+		Title: "Start table",
+		Description: "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/undo" , handlers.Undo , mcp.Tool{
+		Name: "undo_move",
+		Title: "Undo",
+		Description: "Take the last move back. The game is held until resume_table.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/seat/unshuffle" , handlers.UnshuffleSeatBot , mcp.Tool{
+		Name: "unshuffle_bot_look",
+		Title: "Unshuffle seat bot",
+		Description: "Put back the name, emoji and color a computer player had before its last shuffle.",
+	} , throughRoute ) )
+	server.Register( mcp.ForRoute( "GET /api/me" , handlers.getMe , mcp.Tool{
+		Name: "whoami",
+		Title: "Who am I",
+		Description: "The account this API key belongs to, the role it acts with (role -- never higher than the key's own scope), and the account's own role.",
+		ReadOnly: true,
+	} , nil ) )
 }

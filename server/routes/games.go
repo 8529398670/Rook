@@ -5,7 +5,6 @@ import (
 
 	fiber "github.com/gofiber/fiber/v3"
 
-	apidoc "rook/server/apidoc"
 	security "rook/server/security"
 )
 
@@ -19,8 +18,10 @@ const (
 )
 
 // @route("GET /api/games", summary="List games", tag="Games",
+//     description="Finished games, a page at a time; more says whether there are others after these.",
+//     mcp="list_games", read_only=True, call=throughRoute,
 // )
-func ( handlers *Handlers ) ListGames( c fiber.Ctx , in *apidoc.None ) ( err error ) {
+func ( handlers *Handlers ) ListGames( c fiber.Ctx , in *listGamesIn ) ( err error ) {
 	offset , offset_err := strconv.Atoi( c.Query( "offset" , "0" ) )
 	if offset_err != nil || offset < 0 { offset = 0 }
 	limit , limit_err := strconv.Atoi( c.Query( "limit" , "0" ) )
@@ -39,6 +40,8 @@ func ( handlers *Handlers ) ListGames( c fiber.Ctx , in *apidoc.None ) ( err err
 }
 
 // @route("GET /api/games/{game_id}", summary="Get game", tag="Games",
+//     description="One finished game from the history.",
+//     mcp="get_game", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) GetGame( c fiber.Ctx , in *getGameIn ) ( err error ) {
 	entry , get_err := handlers.hub( c ).Game( c.Params( "game_id" ) )
@@ -54,7 +57,8 @@ func ( handlers *Handlers ) GetGame( c fiber.Ctx , in *getGameIn ) ( err error )
 // With instances linked, an instance admin removes their own instance's copy
 // and the owner every copy.
 //
-// @route("POST /api/games/{game_id}/delete", summary="Delete game", tag="Games", role=ADMIN, use=[handlers.Guard.RequireInstanceAdmin],
+// @route("POST /api/games/{game_id}/delete", summary="Delete game", tag="Games", role=INSTANCE_ADMIN,
+//     description="Remove a finished game from the history for good. For the owner and instance admins.",
 // )
 func ( handlers *Handlers ) DeleteGame( c fiber.Ctx , in *deleteGameIn ) ( err error ) {
 	remove := handlers.hub( c ).DeleteGame

@@ -149,6 +149,7 @@ func ( handlers *Handlers ) revokeMyViewLink( c fiber.Ctx , in *viewLinkIDPath )
 //     tag="Admin", role=ADMIN, errors=(404,),
 //     description="The account's view links, newest first, with what each allows and whether it still "
 //         "opens the account. Revoked and expired ones stay listed for 30 days.",
+//     mcp="admin_list_view_links",
 // )
 func ( handlers *Handlers ) listUserViewLinks( c fiber.Ctx , in *userIDPath ) ( reply *viewLinksReply , err error ) {
 	if _ , get_err := models.GetUser( handlers.store( c ) , in.UserID ); get_err != nil {
@@ -169,6 +170,7 @@ func ( handlers *Handlers ) listUserViewLinks( c fiber.Ctx , in *userIDPath ) ( 
 //         "the person sees, minus their sign-in settings. It lasts 7 days and any number of visits unless "
 //         "you say otherwise. The owner rule applies; an owner seat and a service account have none. The "
 //         "path is shown only now.",
+//     mcp="admin_create_view_link", call=withViewURL,
 // )
 func ( handlers *Handlers ) createUserViewLink( c fiber.Ctx , in *adminViewLinkRequest ) ( reply *viewLinkReply , err error ) {
 	reply , err = handlers.issueViewLink( c , in.UserID , in.ViewLinkRequest )
@@ -180,6 +182,7 @@ func ( handlers *Handlers ) createUserViewLink( c fiber.Ctx , in *adminViewLinkR
 // @route("POST /api/admin/users/{user_id}/view-links/{link_id}/revoke", summary="Stop an account's view link",
 //     tag="Admin", role=ADMIN, errors=(404,),
 //     description="The link stops working, and every view it has open ends. The owner rule applies.",
+//     mcp="admin_revoke_view_link", destructive=True,
 // )
 func ( handlers *Handlers ) revokeUserViewLink( c fiber.Ctx , in *adminViewLinkIDRequest ) ( reply *revokeViewLinkReply , err error ) {
 	reply , err = handlers.revokeViewLink( c , in.UserID , in.LinkID )

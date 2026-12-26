@@ -93,7 +93,7 @@ const Mirrors = {
     const other = select( this.others.map( ( each ) => [ each.id , each.display_name ] ) );
     const direction = select( [ [ "to" , I18n.get( "mirrors.direction_to_option" ) ] , [ "from" , I18n.get( "mirrors.direction_from_option" ) ] ] );
     const clash = select( [ [ "suffix" , I18n.get( "mirrors.clash_suffix_option" ) ] , [ "skip" , I18n.get( "mirrors.clash_skip_option" ) ] ] );
-    const twoWay = Dom.el( "input" , { attrs: { type: "checkbox" } } );
+    const twoWay = Dom.el( "input" , { attrs: { type: "checkbox" , role: "switch" } } );
     return Dom.el( "form" , {
       class: "mirror-form",
       attrs: { autocomplete: "off" },
@@ -101,7 +101,7 @@ const Mirrors = {
         Dom.el( "h3" , { text: I18n.get( "mirrors.create_heading" ) } ),
         field( "mirrors.other_label" , other ),
         field( "mirrors.direction_label" , direction ),
-        Dom.el( "label" , { class: "check-row" , children: [ twoWay , Dom.el( "span" , { text: I18n.get( "mirrors.two_way_label" ) } ) ] } ),
+        Dom.el( "label" , { class: "switch-row" , children: [ Dom.el( "span" , { class: "switch-title" , text: I18n.get( "mirrors.two_way_label" ) } ) , twoWay ] } ),
         field( "mirrors.clash_label" , clash ),
         Dom.el( "button" , { text: I18n.get( "mirrors.create_submit" ) , attrs: { type: "submit" } } ),
       ],

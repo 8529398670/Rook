@@ -72,6 +72,8 @@ func ( handlers *Handlers ) DeleteMyAccount( c fiber.Ctx , in *apidoc.None ) ( e
 // can always invite, so the flag only means anything on a plain player.
 //
 // @route("POST /api/admin/users/{user_id}/can-invite", summary="Set user can invite", tag="Admin", role=ADMIN, use=[handlers.RequireAccountAdmin],
+//     description="Let a player bring new people in, from an empty seat or with sign-up links, or stop them.",
+//     mcp="admin_set_user_can_invite", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetUserCanInvite( c fiber.Ctx , in *setUserCanInviteIn ) ( err error ) {
 	user_id , parse_err := strconv.ParseUint( c.Params( "user_id" ) , 10 , 64 )
@@ -94,6 +96,8 @@ func ( handlers *Handlers ) SetUserCanInvite( c fiber.Ctx , in *setUserCanInvite
 // AdminSetAvatar picks someone's icon and color for them.
 //
 // @route("POST /api/admin/users/{user_id}/avatar", summary="Admin set avatar", tag="Admin", role=ADMIN, use=[handlers.RequireAccountAdmin],
+//     description="Pick someone's icon and color for them, from the ones get_profile_options lists.",
+//     mcp="admin_set_user_avatar", call=throughRoute,
 // )
 func ( handlers *Handlers ) AdminSetAvatar( c fiber.Ctx , in *adminSetAvatarIn ) ( err error ) {
 	user_id , parse_err := strconv.ParseUint( c.Params( "user_id" ) , 10 , 64 )

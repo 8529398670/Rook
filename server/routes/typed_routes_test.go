@@ -98,3 +98,26 @@ func TestADeclaredRouteChecksInsideAList( t *testing.T ) {
 	}
 }
 
+func TestAToolChecksItsArgumentsLikeItsRoute( t *testing.T ) {
+	fixture := newMCPFixture( t )
+	_ , reply := fixture.post( t , fixture.admin_key , callTool( "admin_create_user" , `{"display_name":"Bea","role":"user","max_uses":5000}` ) )
+	if failed , text := toolFailed( t , reply ); failed == false || strings.Contains( text , linkLimits ) == false {
+		t.Errorf( "out of range: %v" , reply )
+	}
+	_ , reply = fixture.post( t , fixture.admin_key , callTool( "admin_create_user" , `{"role":"user"}` ) )
+	if failed , text := toolFailed( t , reply ); failed == false || strings.Contains( text , "display name must be 1-80 characters" ) == false {
+		t.Errorf( "a missing argument: %v" , reply )
+	}
+	_ , reply = fixture.post( t , fixture.admin_key , callTool( "admin_create_user" , `{"display_name":5,"role":"user"}` ) )
+	if reply[ "error" ] == nil {
+		t.Errorf( "a wrong type: %v" , reply )
+	}
+	_ , reply = fixture.post( t , fixture.admin_key , callTool( "admin_list_users" , `{"sort":"shoe_size"}` ) )
+	if failed , text := toolFailed( t , reply ); failed == false || strings.Contains( text , "sort must be one of" ) == false {
+		t.Errorf( "a sort the route refuses: %v" , reply )
+	}
+	_ , reply = fixture.post( t , fixture.admin_key , callTool( "admin_list_users" , `{"sort":"display_name","dir":"desc","q":"mem"}` ) )
+	if failed , text := toolFailed( t , reply ); failed {
+		t.Errorf( "the route's own query, through MCP: %s" , text )
+	}
+}

@@ -29,6 +29,8 @@ type playRequest struct {
 }
 
 // @route("POST /api/tables/{table_id}/bid", summary="Bid", tag="Tables",
+//     description="Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.",
+//     mcp="bid", call=throughRoute,
 // )
 func ( handlers *Handlers ) Bid( c fiber.Ctx , in *bidIn ) ( err error ) {
 	body := in.bidRequest
@@ -44,6 +46,9 @@ func ( handlers *Handlers ) Bid( c fiber.Ctx , in *bidIn ) ( err error ) {
 }
 
 // @route("POST /api/tables/{table_id}/bury", summary="Bury", tag="Tables",
+//     description="After winning the auction: put exactly five of your cards back and name trump (red, black, yellow "
+//         "or green). Cards are written as in get_table.",
+//     mcp="bury", call=throughRoute,
 // )
 func ( handlers *Handlers ) Bury( c fiber.Ctx , in *buryIn ) ( err error ) {
 	body := in.buryRequest
@@ -53,6 +58,8 @@ func ( handlers *Handlers ) Bury( c fiber.Ctx , in *buryIn ) ( err error ) {
 }
 
 // @route("POST /api/tables/{table_id}/play", summary="Play card", tag="Tables",
+//     description="Play one card on your turn, from game.legal in get_table.",
+//     mcp="play_card", call=throughRoute,
 // )
 func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error ) {
 	body := in.playRequest
@@ -62,6 +69,8 @@ func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error
 }
 
 // @route("POST /api/tables/{table_id}/continue", summary="Continue hand", tag="Tables",
+//     description="Say you are ready for the next hand once one is over.",
+//     mcp="continue_hand", call=throughRoute,
 // )
 func ( handlers *Handlers ) ContinueHand( c fiber.Ctx , in *continueHandIn ) ( err error ) {
 	id := c.Params( "table_id" )
@@ -74,6 +83,9 @@ func ( handlers *Handlers ) ContinueHand( c fiber.Ctx , in *continueHandIn ) ( e
 // bid or passed in it.
 //
 // @route("POST /api/tables/{table_id}/reshuffle", summary="Reshuffle", tag="Tables",
+//     description="Deal the hand again, before you have bid or passed in it. For an admin, or a player allowed to at "
+//         "a table that allows it.",
+//     mcp="reshuffle", destructive=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) Reshuffle( c fiber.Ctx , in *reshuffleIn ) ( err error ) {
 	actor := security.ActorFrom( c )
@@ -96,6 +108,8 @@ type autoPlayRequest struct {
 // the hand's real decisions are made.
 //
 // @route("POST /api/tables/{table_id}/auto-play", summary="Set auto play", tag="Tables",
+//     description="Have your cards played for you for the rest of this hand (on true), or stop (false).",
+//     mcp="set_auto_play", call=throughRoute,
 // )
 func ( handlers *Handlers ) SetAutoPlay( c fiber.Ctx , in *setAutoPlayIn ) ( err error ) {
 	body := in.autoPlayRequest
@@ -110,6 +124,9 @@ func ( handlers *Handlers ) SetAutoPlay( c fiber.Ctx , in *setAutoPlayIn ) ( err
 // the page shows it, then highlights it, then plays it only if asked.
 //
 // @route("GET /api/tables/{table_id}/hint", summary="Get hint", tag="Tables",
+//     description="The move a computer player would make in your seat. Nothing is played. For players given hints, at "
+//         "a table that allows them.",
+//     mcp="get_hint", read_only=True, call=throughRoute,
 // )
 func ( handlers *Handlers ) GetHint( c fiber.Ctx , in *getHintIn ) ( err error ) {
 	user := security.UserFrom( c )

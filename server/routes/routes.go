@@ -26,6 +26,7 @@ import (
 	language "rook/server/language"
 	logs "rook/server/logs"
 	middleware "rook/server/middleware"
+	mcp "rook/server/mcp"
 	models "rook/server/models"
 	security "rook/server/security"
 	static "rook/server/static"
@@ -80,6 +81,12 @@ type Handlers struct {
 	OpenAPI []byte
 	// APIDoc is config/api.md, set by main.go: the /docs/api page reads it.
 	APIDoc []byte
+	// MCPManifest is config/mcp.json, set by main.go.
+	MCPManifest []byte
+	// MCPDoc is config/mcp.md, set by main.go: the /docs/mcp page reads it.
+	MCPDoc []byte
+	// MCP is the /mcp server, with every tool registered, set by Register.
+	MCP *mcp.Server
 
 	// Hubs is every instance's card room (server/tables), set by main.go. A
 	// handler reaches its own instance's with handlers.hub( c ).
@@ -166,6 +173,13 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 	// link to (api_docs_md.go).
 	app.Get( "/docs/*" , handlers.ShowDocsPage )
 
+	// MCP: agents calling the app with an API key (see server/mcp and
+	// mcp_tools.go). Every tool runs at the key's effective role, so this is
+	// the API in another shape, not a wider one.
+	mcp_server := mcp.New( handlers.Settings.Boot().ProjectName , handlers.Version )
+	handlers.registerMCPTools( mcp_server )
+	mcp_server.Instructions = handlers.mcpInstructions
+	handlers.MCP = mcp_server
 
 	handlers.mountDeclared( app )
 
@@ -202,6 +216,7 @@ func ( handlers *Handlers ) featureGuards() ( guards map[string]fiber.Handler ) 
 		"invite_links": handlers.RequireInviteLinks,
 		"two_factor":   handlers.RequireTwoFactor,
 		"api_keys":     handlers.RequireAPIKeys,
+		"mcp":          handlers.RequireMCP,
 		"logs":         handlers.RequireLogs,
 	}
 	return
@@ -212,6 +227,16 @@ func ( handlers *Handlers ) cfg() ( cfg *config.Config ) {
 	return
 }
 
+// RequireMCP makes /mcp answer 404 while server.mcp or auth.api_keys is off.
+func ( handlers *Handlers ) RequireMCP( c fiber.Ctx ) ( err error ) {
+	cfg := handlers.cfg()
+	if cfg.MCPEnabled == false || cfg.APIKeysEnabled == false {
+		err = notFound( c , "not found" )
+		return
+	}
+	err = c.Next()
+	return
+}
 
 // notFound keeps an error body the shape every refusal has, so the frontend
 // has one shape to handle and no guard accidentally leaks internal detail.

@@ -999,6 +999,21 @@
             "type": "boolean",
             "x-feature": "api_keys"
           },
+          "mcp_doc_url": {
+            "description": "Where to read the MCP tools as a page for people: config/mcp.md in app.repo, or /docs/mcp when there is no repo.",
+            "type": "string",
+            "x-feature": "mcp"
+          },
+          "mcp_enabled": {
+            "description": "server.mcp: whether POST /mcp answers.",
+            "type": "boolean",
+            "x-feature": "mcp"
+          },
+          "mcp_url": {
+            "description": "Where to read the MCP reference: config/mcp.json in app.repo, or /api/mcp.json when there is no repo. Only with server.mcp on.",
+            "type": "string",
+            "x-feature": "mcp"
+          },
           "openapi_url": {
             "description": "Where to read this API's reference: config/api.json in app.repo, or /api/api.json when there is no repo.",
             "type": "string",
@@ -1156,6 +1171,9 @@
           "login_link",
           "logs_enabled",
           "logs_ui_clicks",
+          "mcp_doc_url",
+          "mcp_enabled",
+          "mcp_url",
           "openapi_url",
           "owner",
           "partner_bot_outbids",
@@ -2089,6 +2107,7 @@
   "paths": {
     "/api/account/auto-play-level": {
       "post": {
+        "description": "The level auto play plays your cards at: easy, normal, skilled, hard, expert or master.",
         "operationId": "post_api_account_auto_play_level",
         "requestBody": {
           "content": {
@@ -2146,6 +2165,7 @@
     },
     "/api/account/avatar": {
       "post": {
+        "description": "Pick your icon and color, from the ones get_profile_options lists.",
         "operationId": "post_api_account_avatar",
         "requestBody": {
           "content": {
@@ -2330,7 +2350,8 @@
         "summary": "Upload a table picture",
         "tags": [
           "Account"
-        ]
+        ],
+        "x-mcp-http": "The body is the picture's bytes, which an MCP message cannot carry: send them to this route with the same key."
       },
       "x-feature": "appearance"
     },
@@ -2420,6 +2441,7 @@
     },
     "/api/account/bot-level": {
       "post": {
+        "description": "Your default level for the computer players you add: easy, normal, skilled, hard, expert or master.",
         "operationId": "post_api_account_bot_level",
         "requestBody": {
           "content": {
@@ -2528,6 +2550,7 @@
     },
     "/api/account/hint-level": {
       "post": {
+        "description": "The level hints are given to you at: easy, normal, skilled, hard, expert or master.",
         "operationId": "post_api_account_hint_level",
         "requestBody": {
           "content": {
@@ -2772,6 +2795,7 @@
     },
     "/api/account/partner-bot-outbids": {
       "post": {
+        "description": "Whether a computer partner may keep raising your bid once both opponents have passed.",
         "operationId": "post_api_account_partner_bot_outbids",
         "requestBody": {
           "content": {
@@ -4082,7 +4106,8 @@
         "summary": "Report activity",
         "tags": [
           "Global chat"
-        ]
+        ],
+        "x-mcp-http": "An open page's sign that someone is at it; an agent has none to give."
       }
     },
     "/api/admin/backgrounds": {
@@ -4148,6 +4173,7 @@
         "tags": [
           "Admin"
         ],
+        "x-mcp-http": "The body is the picture's bytes, which an MCP message cannot carry: send them to this route with the same key.",
         "x-required-role": "admin"
       },
       "x-feature": "appearance"
@@ -6000,16 +6026,11 @@
     },
     "/api/admin/settings": {
       "get": {
+        "description": "The game settings for the whole app: chat, watching, house rules and what a new account starts with. For the owner and instance admins.",
         "operationId": "get_api_admin_settings",
         "responses": {
           "200": {
             "description": "Success"
-          },
-          "401": {
-            "$ref": "#/components/responses/E401"
-          },
-          "403": {
-            "$ref": "#/components/responses/E403"
           },
           "404": {
             "$ref": "#/components/responses/E404"
@@ -6024,18 +6045,16 @@
         "security": [
           {
             "sessionCookie": []
-          },
-          {
-            "apiKey": []
           }
         ],
         "summary": "Get settings",
         "tags": [
           "Admin"
         ],
-        "x-required-role": "admin"
+        "x-required-role": "instance_admin"
       },
       "post": {
+        "description": "Replace every game setting: read them, change what you want and send them all back. For the owner and instance admins.",
         "operationId": "post_api_admin_settings",
         "requestBody": {
           "content": {
@@ -6136,9 +6155,6 @@
           "400": {
             "$ref": "#/components/responses/E400"
           },
-          "401": {
-            "$ref": "#/components/responses/E401"
-          },
           "403": {
             "$ref": "#/components/responses/E403"
           },
@@ -6155,16 +6171,13 @@
         "security": [
           {
             "sessionCookie": []
-          },
-          {
-            "apiKey": []
           }
         ],
         "summary": "Save settings",
         "tags": [
           "Admin"
         ],
-        "x-required-role": "admin"
+        "x-required-role": "instance_admin"
       }
     },
     "/api/admin/theme-defaults": {
@@ -6626,6 +6639,7 @@
     },
     "/api/admin/users/{user_id}/avatar": {
       "post": {
+        "description": "Pick someone's icon and color for them, from the ones get_profile_options lists.",
         "operationId": "post_api_admin_users_user_id_avatar",
         "parameters": [
           {
@@ -6697,6 +6711,7 @@
     },
     "/api/admin/users/{user_id}/can-hint": {
       "post": {
+        "description": "Let a player use hints, or stop them.",
         "operationId": "post_api_admin_users_user_id_can_hint",
         "parameters": [
           {
@@ -6765,6 +6780,7 @@
     },
     "/api/admin/users/{user_id}/can-invite": {
       "post": {
+        "description": "Let a player bring new people in, from an empty seat or with sign-up links, or stop them.",
         "operationId": "post_api_admin_users_user_id_can_invite",
         "parameters": [
           {
@@ -6836,6 +6852,7 @@
     },
     "/api/admin/users/{user_id}/can-reshuffle": {
       "post": {
+        "description": "Let a player deal a hand again before they bid, or stop them.",
         "operationId": "post_api_admin_users_user_id_can_reshuffle",
         "parameters": [
           {
@@ -6904,6 +6921,7 @@
     },
     "/api/admin/users/{user_id}/can-undo": {
       "post": {
+        "description": "Let a player step through the moves of the games they sit in, or stop them.",
         "operationId": "post_api_admin_users_user_id_can_undo",
         "parameters": [
           {
@@ -9119,7 +9137,8 @@
         "summary": "A table picture",
         "tags": [
           "Account"
-        ]
+        ],
+        "x-mcp-http": "The reply is the picture's bytes, which an MCP message cannot carry: get them from this route with the same key."
       },
       "x-feature": "appearance"
     },
@@ -10348,6 +10367,7 @@
     },
     "/api/dm/{user_id}": {
       "post": {
+        "description": "Send a player a direct message (list_team has the ids).",
         "operationId": "post_api_dm_user_id",
         "parameters": [
           {
@@ -10415,6 +10435,7 @@
     },
     "/api/dm/{user_id}/close": {
       "post": {
+        "description": "Close a conversation's tab; the next message opens it again and nothing is deleted.",
         "operationId": "post_api_dm_user_id_close",
         "parameters": [
           {
@@ -10479,6 +10500,7 @@
     },
     "/api/dm/{user_id}/open": {
       "post": {
+        "description": "Open your conversation with a player, starting one if there is none.",
         "operationId": "post_api_dm_user_id_open",
         "parameters": [
           {
@@ -10543,6 +10565,7 @@
     },
     "/api/dm/{user_id}/read": {
       "post": {
+        "description": "Mark a conversation read up to the message seq.",
         "operationId": "post_api_dm_user_id_read",
         "parameters": [
           {
@@ -10610,6 +10633,7 @@
     },
     "/api/dm/{user_id}/{seq}/delete": {
       "post": {
+        "description": "Delete a direct message you wrote.",
         "operationId": "post_api_dm_user_id_seq_delete",
         "parameters": [
           {
@@ -10682,6 +10706,7 @@
     },
     "/api/dm/{user_id}/{seq}/edit": {
       "post": {
+        "description": "Change the text of a direct message you wrote.",
         "operationId": "post_api_dm_user_id_seq_edit",
         "parameters": [
           {
@@ -10757,10 +10782,32 @@
     },
     "/api/games": {
       "get": {
+        "description": "Finished games, a page at a time; more says whether there are others after these.",
         "operationId": "get_api_games",
+        "parameters": [
+          {
+            "description": "Games to skip, as a number. Default 0.",
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Games to return, as a number.",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
           },
           "401": {
             "$ref": "#/components/responses/E401"
@@ -10788,6 +10835,7 @@
     },
     "/api/games/{game_id}": {
       "get": {
+        "description": "One finished game from the history.",
         "operationId": "get_api_games_game_id",
         "parameters": [
           {
@@ -10832,6 +10880,7 @@
     },
     "/api/games/{game_id}/delete": {
       "post": {
+        "description": "Remove a finished game from the history for good. For the owner and instance admins.",
         "operationId": "post_api_games_game_id_delete",
         "parameters": [
           {
@@ -10867,9 +10916,6 @@
           "400": {
             "$ref": "#/components/responses/E400"
           },
-          "401": {
-            "$ref": "#/components/responses/E401"
-          },
           "403": {
             "$ref": "#/components/responses/E403"
           },
@@ -10886,20 +10932,18 @@
         "security": [
           {
             "sessionCookie": []
-          },
-          {
-            "apiKey": []
           }
         ],
         "summary": "Delete game",
         "tags": [
           "Games"
         ],
-        "x-required-role": "admin"
+        "x-required-role": "instance_admin"
       }
     },
     "/api/global": {
       "get": {
+        "description": "The chat everyone shares, who is online, your direct messages and your invitations.",
         "operationId": "get_api_global",
         "responses": {
           "200": {
@@ -10931,6 +10975,7 @@
     },
     "/api/global/chat": {
       "post": {
+        "description": "Say something in the chat everyone shares.",
         "operationId": "post_api_global_chat",
         "requestBody": {
           "content": {
@@ -10988,6 +11033,7 @@
     },
     "/api/global/chat/{seq}/delete": {
       "post": {
+        "description": "Delete a line you wrote in the shared chat.",
         "operationId": "post_api_global_chat_seq_delete",
         "parameters": [
           {
@@ -11052,6 +11098,7 @@
     },
     "/api/global/chat/{seq}/edit": {
       "post": {
+        "description": "Change the text of a line you wrote in the shared chat.",
         "operationId": "post_api_global_chat_seq_edit",
         "parameters": [
           {
@@ -11145,7 +11192,8 @@
         "summary": "Global events",
         "tags": [
           "Global chat"
-        ]
+        ],
+        "x-mcp-http": "A stream of events, which an MCP reply cannot carry; get_global gives the same picture."
       }
     },
     "/api/health": {
@@ -11186,6 +11234,7 @@
     },
     "/api/invite": {
       "post": {
+        "description": "Hold a seat for a player as your partner or opponent (as), at the waiting table table_id where you sit, or at a new one called name. They get a notice.",
         "operationId": "post_api_invite",
         "requestBody": {
           "content": {
@@ -12719,7 +12768,8 @@
         "summary": "Lobby events",
         "tags": [
           "Lobby"
-        ]
+        ],
+        "x-mcp-http": "A stream of events, which an MCP reply cannot carry; list_tables gives the same list."
       }
     },
     "/api/login": {
@@ -12997,6 +13047,92 @@
         "x-mcp-http": "The browser's own activity reports (track.js), not an action."
       },
       "x-feature": "logs"
+    },
+    "/api/mcp.json": {
+      "get": {
+        "operationId": "get_api_mcp_json",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "The MCP tools: every tool /mcp has, its arguments, and the route it stands for",
+        "tags": [
+          "Monitoring"
+        ],
+        "x-mcp-http": "The MCP reference itself; tools/list gives the same list."
+      },
+      "x-feature": "mcp"
+    },
+    "/api/mcp.md": {
+      "get": {
+        "operationId": "get_api_mcp_md",
+        "responses": {
+          "200": {
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "The MCP tools as Markdown tables for people",
+        "tags": [
+          "Monitoring"
+        ],
+        "x-mcp-http": "The MCP reference itself, for people; tools/list gives the same list."
+      },
+      "x-feature": "mcp"
     },
     "/api/me": {
       "get": {
@@ -15540,6 +15676,7 @@
     },
     "/api/players/{user_id}/presence": {
       "get": {
+        "description": "Whether a player is online, and whether and since when they have been idle.",
         "operationId": "get_api_players_user_id_presence",
         "parameters": [
           {
@@ -15686,6 +15823,7 @@
     },
     "/api/profile/options": {
       "get": {
+        "description": "The icons and colors a player, or a computer player, may have.",
         "operationId": "get_api_profile_options",
         "responses": {
           "200": {
@@ -15997,6 +16135,7 @@
         ]
       },
       "post": {
+        "description": "Open the table a join code leads to and take its first free seat. With none free but a computer player there, this asks the host to let you take its seat (requested). Answers with table_id.",
         "operationId": "post_api_table_join_code",
         "parameters": [
           {
@@ -16114,6 +16253,7 @@
     },
     "/api/tables": {
       "get": {
+        "description": "Every open table: its status, seats, options and scores, your own first, then those with a free seat.",
         "operationId": "get_api_tables",
         "responses": {
           "200": {
@@ -16143,6 +16283,7 @@
         ]
       },
       "post": {
+        "description": "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). Then fill the seats and call start_table. Answers with your view of the table.",
         "operationId": "post_api_tables",
         "requestBody": {
           "content": {
@@ -16223,6 +16364,7 @@
     },
     "/api/tables/{table_id}": {
       "get": {
+        "description": "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
         "operationId": "get_api_tables_table_id",
         "parameters": [
           {
@@ -16267,6 +16409,7 @@
     },
     "/api/tables/{table_id}/assign": {
       "post": {
+        "description": "Hold an empty seat for someone who already has an account (list_team has the ids). For the host, and anyone allowed to invite.",
         "operationId": "post_api_tables_table_id_assign",
         "parameters": [
           {
@@ -16337,6 +16480,7 @@
     },
     "/api/tables/{table_id}/auto-play": {
       "post": {
+        "description": "Have your cards played for you for the rest of this hand (on true), or stop (false).",
         "operationId": "post_api_tables_table_id_auto_play",
         "parameters": [
           {
@@ -16404,6 +16548,7 @@
     },
     "/api/tables/{table_id}/bid": {
       "post": {
+        "description": "Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.",
         "operationId": "post_api_tables_table_id_bid",
         "parameters": [
           {
@@ -16471,6 +16616,7 @@
     },
     "/api/tables/{table_id}/bot": {
       "post": {
+        "description": "Put a computer player in an empty seat. level is easy, normal, skilled, hard, expert or master.",
         "operationId": "post_api_tables_table_id_bot",
         "parameters": [
           {
@@ -16541,6 +16687,7 @@
     },
     "/api/tables/{table_id}/bot/level": {
       "post": {
+        "description": "Change how well the computer player in a seat plays: easy, normal, skilled, hard, expert or master. The host's or an admin's call.",
         "operationId": "post_api_tables_table_id_bot_level",
         "parameters": [
           {
@@ -16611,6 +16758,7 @@
     },
     "/api/tables/{table_id}/bot/remove": {
       "post": {
+        "description": "Take the computer player out of a seat.",
         "operationId": "post_api_tables_table_id_bot_remove",
         "parameters": [
           {
@@ -16678,6 +16826,7 @@
     },
     "/api/tables/{table_id}/bury": {
       "post": {
+        "description": "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are written as in get_table.",
         "operationId": "post_api_tables_table_id_bury",
         "parameters": [
           {
@@ -16751,6 +16900,7 @@
     },
     "/api/tables/{table_id}/chat": {
       "post": {
+        "description": "Say something in a table's chat.",
         "operationId": "post_api_tables_table_id_chat",
         "parameters": [
           {
@@ -16818,6 +16968,7 @@
     },
     "/api/tables/{table_id}/chat/{seq}/delete": {
       "post": {
+        "description": "Delete a line you wrote in a table's chat.",
         "operationId": "post_api_tables_table_id_chat_seq_delete",
         "parameters": [
           {
@@ -16890,6 +17041,7 @@
     },
     "/api/tables/{table_id}/chat/{seq}/edit": {
       "post": {
+        "description": "Change the text of a line you wrote in a table's chat.",
         "operationId": "post_api_tables_table_id_chat_seq_edit",
         "parameters": [
           {
@@ -16965,6 +17117,7 @@
     },
     "/api/tables/{table_id}/continue": {
       "post": {
+        "description": "Say you are ready for the next hand once one is over.",
         "operationId": "post_api_tables_table_id_continue",
         "parameters": [
           {
@@ -17029,6 +17182,7 @@
     },
     "/api/tables/{table_id}/delete": {
       "post": {
+        "description": "Remove a table and its game for everyone. The call of the table's creator, its host or an admin.",
         "operationId": "post_api_tables_table_id_delete",
         "parameters": [
           {
@@ -17132,11 +17286,13 @@
         "summary": "Table events",
         "tags": [
           "Tables"
-        ]
+        ],
+        "x-mcp-http": "A stream of events, which an MCP reply cannot carry; get_table gives the same view."
       }
     },
     "/api/tables/{table_id}/hint": {
       "get": {
+        "description": "The move a computer player would make in your seat. Nothing is played. For players given hints, at a table that allows them.",
         "operationId": "get_api_tables_table_id_hint",
         "parameters": [
           {
@@ -17181,6 +17337,7 @@
     },
     "/api/tables/{table_id}/history": {
       "get": {
+        "description": "The moves of a table's game, to step through with undo_move, redo_move and reset_table_to. For an admin, or a player allowed to undo at a table that allows it.",
         "operationId": "get_api_tables_table_id_history",
         "parameters": [
           {
@@ -17292,6 +17449,7 @@
     },
     "/api/tables/{table_id}/leave": {
       "post": {
+        "description": "Give up your seat. In the middle of a game the table waits until someone takes the seat; when the last person leaves, the table may go.",
         "operationId": "post_api_tables_table_id_leave",
         "parameters": [
           {
@@ -17356,6 +17514,7 @@
     },
     "/api/tables/{table_id}/observers": {
       "post": {
+        "description": "Whether people watching this table may see every hand.",
         "operationId": "post_api_tables_table_id_observers",
         "parameters": [
           {
@@ -17424,6 +17583,7 @@
     },
     "/api/tables/{table_id}/play": {
       "post": {
+        "description": "Play one card on your turn, from game.legal in get_table.",
         "operationId": "post_api_tables_table_id_play",
         "parameters": [
           {
@@ -17491,6 +17651,7 @@
     },
     "/api/tables/{table_id}/powers": {
       "post": {
+        "description": "Allow or stop reshuffles, hints and undo at this table. Players still need the power on their account; what is left out stays as it is. For the table's creator, its host or an admin.",
         "operationId": "post_api_tables_table_id_powers",
         "parameters": [
           {
@@ -17573,6 +17734,7 @@
     },
     "/api/tables/{table_id}/record": {
       "get": {
+        "description": "The game so far, hand by hand and trick by trick.",
         "operationId": "get_api_tables_table_id_record",
         "parameters": [
           {
@@ -17617,6 +17779,7 @@
     },
     "/api/tables/{table_id}/redo": {
       "post": {
+        "description": "Play the next undone move again.",
         "operationId": "post_api_tables_table_id_redo",
         "parameters": [
           {
@@ -17681,6 +17844,7 @@
     },
     "/api/tables/{table_id}/reset": {
       "post": {
+        "description": "Put the game back to how it stood after its first `to` moves. It is held until resume_table.",
         "operationId": "post_api_tables_table_id_reset",
         "parameters": [
           {
@@ -17748,6 +17912,7 @@
     },
     "/api/tables/{table_id}/reshuffle": {
       "post": {
+        "description": "Deal the hand again, before you have bid or passed in it. For an admin, or a player allowed to at a table that allows it.",
         "operationId": "post_api_tables_table_id_reshuffle",
         "parameters": [
           {
@@ -17812,6 +17977,7 @@
     },
     "/api/tables/{table_id}/restart": {
       "post": {
+        "description": "Start the game over with the same players, scores back to zero. The call of the table's creator, its host or an admin.",
         "operationId": "post_api_tables_table_id_restart",
         "parameters": [
           {
@@ -17876,6 +18042,7 @@
     },
     "/api/tables/{table_id}/resume": {
       "post": {
+        "description": "Let a held game go on from the move it stands at.",
         "operationId": "post_api_tables_table_id_resume",
         "parameters": [
           {
@@ -17940,6 +18107,7 @@
     },
     "/api/tables/{table_id}/seat/look": {
       "post": {
+        "description": "Pick a computer player's emoji and color, from the ones get_profile_options lists. Empty is the plain robot.",
         "operationId": "post_api_tables_table_id_seat_look",
         "parameters": [
           {
@@ -18013,6 +18181,7 @@
     },
     "/api/tables/{table_id}/seat/remove": {
       "post": {
+        "description": "Take someone else out of their seat: the host's or an admin's call.",
         "operationId": "post_api_tables_table_id_seat_remove",
         "parameters": [
           {
@@ -18080,6 +18249,7 @@
     },
     "/api/tables/{table_id}/seat/rename": {
       "post": {
+        "description": "Give the player in a seat another name at this table only; an empty name gives them their own back. The host's or an admin's call.",
         "operationId": "post_api_tables_table_id_seat_rename",
         "parameters": [
           {
@@ -18150,6 +18320,7 @@
     },
     "/api/tables/{table_id}/seat/shuffle": {
       "post": {
+        "description": "Give the computer player in a seat a new random name, emoji and color.",
         "operationId": "post_api_tables_table_id_seat_shuffle",
         "parameters": [
           {
@@ -18217,6 +18388,7 @@
     },
     "/api/tables/{table_id}/seat/unshuffle": {
       "post": {
+        "description": "Put back the name, emoji and color a computer player had before its last shuffle.",
         "operationId": "post_api_tables_table_id_seat_unshuffle",
         "parameters": [
           {
@@ -18284,6 +18456,7 @@
     },
     "/api/tables/{table_id}/sit": {
       "post": {
+        "description": "Take an empty seat, 0 to 3.",
         "operationId": "post_api_tables_table_id_sit",
         "parameters": [
           {
@@ -18351,6 +18524,7 @@
     },
     "/api/tables/{table_id}/start": {
       "post": {
+        "description": "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch.",
         "operationId": "post_api_tables_table_id_start",
         "parameters": [
           {
@@ -18424,6 +18598,7 @@
     },
     "/api/tables/{table_id}/takeover": {
       "post": {
+        "description": "Ask the host to let you take over a computer player's seat.",
         "operationId": "post_api_tables_table_id_takeover",
         "parameters": [
           {
@@ -18491,6 +18666,7 @@
     },
     "/api/tables/{table_id}/takeover/answer": {
       "post": {
+        "description": "Say yes (accept true) or no to user_id, who asked to take over a computer player's seat: the host's or an admin's call.",
         "operationId": "post_api_tables_table_id_takeover_answer",
         "parameters": [
           {
@@ -18561,6 +18737,7 @@
     },
     "/api/tables/{table_id}/takeover/cancel": {
       "post": {
+        "description": "Withdraw your request to take over a seat.",
         "operationId": "post_api_tables_table_id_takeover_cancel",
         "parameters": [
           {
@@ -18625,6 +18802,7 @@
     },
     "/api/tables/{table_id}/trick-pause": {
       "post": {
+        "description": "How long a finished trick stays on this table, in milliseconds: 500, 800, 1100, 1500, 2000, 2500, 3000, 4000 or 5000, or 0 for the app's default.",
         "operationId": "post_api_tables_table_id_trick_pause",
         "parameters": [
           {
@@ -18692,6 +18870,7 @@
     },
     "/api/tables/{table_id}/undo": {
       "post": {
+        "description": "Take the last move back. The game is held until resume_table.",
         "operationId": "post_api_tables_table_id_undo",
         "parameters": [
           {
@@ -19066,6 +19245,107 @@
           "Watch"
         ]
       }
+    },
+    "/mcp": {
+      "delete": {
+        "operationId": "delete_mcp",
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "405": {
+            "description": "Success"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [],
+        "summary": "Refused: this server keeps no sessions",
+        "tags": [
+          "Monitoring"
+        ]
+      },
+      "get": {
+        "operationId": "get_mcp",
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "405": {
+            "description": "Success"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [],
+        "summary": "Refused: this server has no stream",
+        "tags": [
+          "Monitoring"
+        ]
+      },
+      "post": {
+        "operationId": "post_mcp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "A JSON-RPC 2.0 request.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/E400"
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Model Context Protocol, at the key's role",
+        "tags": [
+          "Monitoring"
+        ],
+        "x-mcp-http": "The MCP endpoint itself."
+      },
+      "x-feature": "mcp"
     }
   },
   "tags": [
