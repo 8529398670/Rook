@@ -81,7 +81,7 @@ func ( fixture *mcpFixture ) post( t *testing.T , key string , body string , hea
 	for index := 0; index+1 < len( headers ); index += 2 {
 		request.Header.Set( headers[ index ] , headers[ index+1 ] )
 	}
-	response , err := fixture.app.Test( request )
+	response , err := fixture.app.Test( request , fiber.TestConfig{ Timeout: 25 * time.Second } )
 	if err != nil { t.Fatal( err ) }
 	raw , _ := io.ReadAll( response.Body )
 	status = response.StatusCode

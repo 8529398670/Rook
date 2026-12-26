@@ -179,6 +179,7 @@ func ( handlers *Handlers ) Register( app *fiber.App ) {
 	mcp_server := mcp.New( handlers.Settings.Boot().ProjectName , handlers.Version )
 	handlers.registerMCPTools( mcp_server )
 	mcp_server.Instructions = handlers.mcpInstructions
+	mcp_server.Rank = playToolRank
 	handlers.MCP = mcp_server
 
 	handlers.mountDeclared( app )

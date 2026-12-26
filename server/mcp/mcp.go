@@ -54,6 +54,9 @@ type Server struct {
 	// tool (spec MCP-18), from the request so addresses use the host the
 	// client reached.
 	Instructions func( c fiber.Ctx ) string
+	// Rank, when set, orders tools/list, lowest first; equal ranks keep the
+	// order they were registered in.
+	Rank func( name string ) int
 	tools   []*Tool
 	by_name map[ string ]*Tool
 }

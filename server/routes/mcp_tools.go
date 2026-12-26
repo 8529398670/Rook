@@ -41,7 +41,16 @@ func ( handlers *Handlers ) registerMCPTools( server *mcp.Server ) {
 // reached, so they work wherever the app is served.
 func ( handlers *Handlers ) mcpInstructions( c fiber.Ctx ) ( text string ) {
 	base := strings.TrimRight( c.BaseURL() , "/" )
-	text = "These tools are this app's HTTP API, one route each, run with your key's role. " +
+	text = "This is Rook, the four-player partnership card game, and you can play it for the person you act for, by voice " +
+		"or text. To start a game, call create_table with bots (a level) and wait 20; to go on with one, find it in " +
+		"list_tables (your_turn marks those waiting on them) and call wait_for_turn. Read say out loud, ask what they want " +
+		"to do, and make that move with bid, bury, play_card or continue_hand, always with wait 20: the answer is their next " +
+		"turn. While todo is wait, call wait_for_turn again. Make their choices for them only if they ask you to; a refusal " +
+		"such as must_follow_suit changes nothing, so say why and ask again. Rules: seats across are partners. Bid in fives, " +
+		"up to 180, for the right to name trump and take the five-card kitty; the bidder puts five cards back. Follow the " +
+		"color led if you can; trump beats other colors, and the Rook is a trump. Each answer's rules has the order cards rank " +
+		"in at that table, the points on each and the rest; players has who sits where and on which team. " +
+		"These tools are this app's HTTP API, one route each, run with your key's role. " +
 		"For bulk work (many calls), large data, or a route with no tool, call mint_api_key: it returns a short-lived " +
 		"API key (one hour unless you ask for up to 24) and this server's base_url. Use it from a shell, script or VM " +
 		"with the header Authorization: Bearer <credential> against " + base + "/api/..."

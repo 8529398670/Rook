@@ -759,6 +759,62 @@ events:
   game_over_them: "Game over — the other team wins."
   game_over_team: "Game over — {team} wins."
 
+# How the game is played, told to an agent beside the card order and points
+# (rules.how_to_play in a table's answer).
+rules_told:
+  teams: "Seats 0 and 2 are team 0; seats 1 and 3 are team 1. Partners sit across from each other, and play goes 0, 1, 2, 3."
+  bidding: "Bids go up in {step}s, from {min} to {max}. A pass is final for the hand. The last one left wins the bid."
+  kitty: "The bidder takes the five kitty cards, puts any five cards back, names trump and leads the first trick."
+  following: "Follow the color led if you can. If you can't, play any card."
+  winning: "The highest trump takes the trick, or with no trump in it the highest card of the color led. Its winner leads the next."
+  rook: "The Rook belongs to trump, whatever color that is: leading it leads trump."
+  rook_follows: "The Rook follows the same rule as any trump: it can't be played while you can follow another color."
+  rook_anytime: "The Rook may be played on any trick, even when you could follow the color led."
+  rook_not_first: "The Rook can't be played on the first trick, unless it is the only card you hold."
+  last_trick: "Whoever takes the last trick also takes the points in the five cards put back."
+  scoring: "The bidding team scores the points it took if they reach the bid, and loses the bid if they don't. The other team always scores what it took."
+  play_to: "The first team to {play_to} wins. If both get there on one hand, the higher score wins, and a tie goes to the bidder's team."
+  one_hand: "One hand decides the game: the higher score wins, and a tie goes to the bidder's team."
+
+# The game told in sentences, for an agent playing by voice
+# (GET /api/tables/{table_id}/turn). {name} may be "you", so these are in the
+# past tense, where "you" and a name take the same verb. A sentence that starts
+# with a name gets its capital letter from the server.
+spoken:
+  you: "you"
+  partner: "your partner"
+  empty_seat: "an empty seat"
+  card: "{color} {number}"
+  list: "{first} and {last}"
+  deal: "Hand {hand}, dealt by {dealer}."
+  reshuffle: "{name} reshuffled, and the hand was dealt again."
+  bid: "{name} bid {amount}."
+  pass: "{name} passed."
+  won_bid: "{name} won the bid at {amount}."
+  trump: "{name} named {color} as trump."
+  play: "{name} played {card}."
+  trick: "{name} took the trick, worth {points}."
+  trick_empty: "{name} took the trick, with no points in it."
+  made: "{name} made the {bid} bid."
+  set: "{name} missed the {bid} bid."
+  hand_result: "Your team took {us} points and the other team {them}. The score is {score_us} for you to {score_them}."
+  game_won: "The game is over, and your team won!"
+  game_lost: "The game is over, and the other team won."
+  hand: "Your hand: {cards}."
+  ask_open: "Nobody has bid yet. You can bid {min} or more, or pass."
+  ask_bid: "The bid is {amount}, by {name}. You can bid {min} or more, or pass."
+  ask_bury: "The kitty gave you {kitty}. You now hold {cards}. Choose five cards to put back, and name trump."
+  ask_play: "Your turn. You can play {cards}."
+  ask_lead: "You lead. You can play {cards}."
+  ask_continue: "Ready for the next hand?"
+  ask_start: "Every seat is filled. Ready to deal?"
+  ask_fill_seats: "There are empty seats to fill, with players or computer players."
+  ask_held: "The game is on hold while someone steps through the moves."
+  ask_over: "Want a rematch?"
+  ask_watching: "You are only watching this table."
+  wait: "Waiting for {names}."
+  wait_seats: "Waiting for the seats to fill and the host to deal."
+
 summary:
   made: "{name} made {bid}!"
   set: "{name} went set on {bid}."

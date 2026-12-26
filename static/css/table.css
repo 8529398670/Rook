@@ -259,6 +259,12 @@
   border-radius: 999px;
   background: var(--surface-2);
 }
+/* Both chips are page surfaces, but the bar around them sets --fg to its own
+   words' color, often white: black, and the Rook that was led, take the
+   page's text color instead. */
+.contract-trump.trump-black,
+.lead-card.trump-black,
+.lead-card.trump-rook { color: var(--page-fg); }
 
 /* Trump played so far, when chosen in Settings: a second half to the chip.
    Even-width digits, so the line does not shift as the count goes up. */
@@ -271,9 +277,9 @@
 
 .trump-red    { color: #c22a33; }
 .trump-black  { color: var(--fg); }
-.trump-yellow { color: #a97400; }
-.trump-green  { color: #0d8455; }
-:root[data-theme="dark"] .trump-red    { color: #ff8a8f; }
+.trump-yellow { color: #875c00; }
+.trump-green  { color: #0b7048; }
+:root[data-theme="dark"] .trump-red    { color: #ffa6aa; }
 :root[data-theme="dark"] .trump-yellow { color: #f5c04a; }
 :root[data-theme="dark"] .trump-green  { color: #55d39c; }
 

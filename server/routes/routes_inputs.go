@@ -249,6 +249,7 @@ type playCardIn struct {
 
 type continueHandIn struct {
 	pathTableID
+	continueRequest
 }
 
 type reshuffleIn struct {

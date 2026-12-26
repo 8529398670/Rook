@@ -3,6 +3,7 @@ package mcp
 import (
 	json "encoding/json"
 	fmt "fmt"
+	slices "slices"
 	strings "strings"
 
 	fiber "github.com/gofiber/fiber/v3"
@@ -155,11 +156,15 @@ func ( tool *Tool ) RouteName() ( route string ) {
 }
 
 // visible is tools/list for one actor: the tools its effective role may call,
-// in registration order, so a user-scoped key is never even told the admin
+// in Rank order, so a user-scoped key is never even told the admin
 // tools exist.
 func ( server *Server ) visible( actor *security.Actor ) ( listed []fiber.Map ) {
 	listed = []fiber.Map{}
-	for _ , tool := range server.tools {
+	tools := slices.Clone( server.tools )
+	if server.Rank != nil {
+		slices.SortStableFunc( tools , func( a *Tool , b *Tool ) int { return server.Rank( a.Name ) - server.Rank( b.Name ) } )
+	}
+	for _ , tool := range tools {
 		if tool.visibleTo( actor ) == false { continue }
 		listed = append( listed , tool.Listing() )
 	}

@@ -4844,19 +4844,19 @@ Revoke signup link
 | Method | Path | Summary | Who may call |
 |---|---|---|---|
 | GET | [`/api/tables`](#get-apitables) | List tables | browser session or API key, anyone signed in |
-| POST | [`/api/tables`](#post-apitables) | Create table | browser session or API key, anyone signed in |
+| POST | [`/api/tables`](#post-apitables) | Play: start a game or open a table | browser session or API key, anyone signed in |
 | GET | [`/api/tables/{table_id}`](#get-apitablestable_id) | Get table | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/assign`](#post-apitablestable_idassign) | Assign seat | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/auto-play`](#post-apitablestable_idauto-play) | Set auto play | browser session or API key, anyone signed in |
-| POST | [`/api/tables/{table_id}/bid`](#post-apitablestable_idbid) | Bid | browser session or API key, anyone signed in |
+| POST | [`/api/tables/{table_id}/bid`](#post-apitablestable_idbid) | Play: bid or pass | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/bot`](#post-apitablestable_idbot) | Add bot | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/bot/level`](#post-apitablestable_idbotlevel) | Set seat bot level | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/bot/remove`](#post-apitablestable_idbotremove) | Remove bot | browser session or API key, anyone signed in |
-| POST | [`/api/tables/{table_id}/bury`](#post-apitablestable_idbury) | Bury | browser session or API key, anyone signed in |
+| POST | [`/api/tables/{table_id}/bury`](#post-apitablestable_idbury) | Play: put back five cards and name trump | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/chat`](#post-apitablestable_idchat) | Chat at table | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/chat/{seq}/delete`](#post-apitablestable_idchatseqdelete) | Delete chat at table | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/chat/{seq}/edit`](#post-apitablestable_idchatseqedit) | Edit chat at table | browser session or API key, anyone signed in |
-| POST | [`/api/tables/{table_id}/continue`](#post-apitablestable_idcontinue) | Continue hand | browser session or API key, anyone signed in |
+| POST | [`/api/tables/{table_id}/continue`](#post-apitablestable_idcontinue) | Play: go on to the next hand | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/delete`](#post-apitablestable_iddelete) | Delete table | browser session or API key, anyone signed in |
 | GET | [`/api/tables/{table_id}/events`](#get-apitablestable_idevents) | Table events | browser session or API key, anyone signed in |
 | GET | [`/api/tables/{table_id}/hint`](#get-apitablestable_idhint) | Get hint | browser session or API key, anyone signed in |
@@ -4864,7 +4864,7 @@ Revoke signup link
 | POST | [`/api/tables/{table_id}/invite`](#post-apitablestable_idinvite) | Invite to seat | browser session only, anyone signed in |
 | POST | [`/api/tables/{table_id}/leave`](#post-apitablestable_idleave) | Leave table | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/observers`](#post-apitablestable_idobservers) | Set table observers | browser session or API key, admins |
-| POST | [`/api/tables/{table_id}/play`](#post-apitablestable_idplay) | Play card | browser session or API key, anyone signed in |
+| POST | [`/api/tables/{table_id}/play`](#post-apitablestable_idplay) | Play: play a card | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/powers`](#post-apitablestable_idpowers) | Set table powers | browser session or API key, anyone signed in |
 | GET | [`/api/tables/{table_id}/record`](#get-apitablestable_idrecord) | Get record | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/redo`](#post-apitablestable_idredo) | Redo | browser session or API key, anyone signed in |
@@ -4878,11 +4878,12 @@ Revoke signup link
 | POST | [`/api/tables/{table_id}/seat/shuffle`](#post-apitablestable_idseatshuffle) | Shuffle seat bot | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/seat/unshuffle`](#post-apitablestable_idseatunshuffle) | Unshuffle seat bot | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/sit`](#post-apitablestable_idsit) | Sit at table | browser session or API key, anyone signed in |
-| POST | [`/api/tables/{table_id}/start`](#post-apitablestable_idstart) | Start table | browser session or API key, anyone signed in |
+| POST | [`/api/tables/{table_id}/start`](#post-apitablestable_idstart) | Play: deal | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/takeover`](#post-apitablestable_idtakeover) | Request takeover | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/takeover/answer`](#post-apitablestable_idtakeoveranswer) | Answer takeover | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/takeover/cancel`](#post-apitablestable_idtakeovercancel) | Cancel takeover | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/trick-pause`](#post-apitablestable_idtrick-pause) | Set table trick pause | browser session or API key, anyone signed in |
+| GET | [`/api/tables/{table_id}/turn`](#get-apitablestable_idturn) | Play: wait for your turn | browser session or API key, anyone signed in |
 | POST | [`/api/tables/{table_id}/undo`](#post-apitablestable_idundo) | Undo | browser session or API key, anyone signed in |
 
 ### GET /api/tables
@@ -4901,9 +4902,9 @@ Every open table: its status, seats, options and scores, your own first, then th
 
 ### POST /api/tables
 
-Create table
+Play: start a game or open a table
 
-Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). Then fill the seats and call start_table. Answers with your view of the table.
+Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). bots fills the other seats with computer players of that level and deals, which is the quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the table, or with wait your first turn, as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -4915,6 +4916,7 @@ Open a table called name, with you in seat 0 as its host. options.play_to is the
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
+| `bots` | string | no |  | Start a game right away: fill the other three seats with computer players of this level (easy, normal, skilled, hard, expert or master) and deal. |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `name` | string | no |  |  |
 | `options` | object | no |  |  |
@@ -4923,6 +4925,7 @@ Open a table called name, with you in seat 0 as its host. options.play_to is the
 | `options.rook_first_trick` | boolean | no |  |  |
 | `options.rook_rank` | string | no |  |  |
 | `trick_pause_ms` | integer | no |  |  |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
 
@@ -4930,7 +4933,7 @@ Open a table called name, with you in seat 0 as its host. options.play_to is the
 
 Get table
 
-Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.
+Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Each of seats has its seat number, 0 to 3 clockwise, and its team: 0 and 2 are team 0, 1 and 3 team 1, and scores and other pairs are in team order. rules has the order cards rank in, the points on each, and how the game is played at this table. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.
 
 |  |  |
 |---|---|
@@ -5003,9 +5006,9 @@ Have your cards played for you for the rest of this hand (on true), or stop (fal
 
 ### POST /api/tables/{table_id}/bid
 
-Bid
+Play: bid or pass
 
-Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.
+Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass. With wait, the answer is your next turn, as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -5025,6 +5028,7 @@ Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_b
 |---|---|---|---|---|
 | `amount` | integer | no |  |  |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
 
@@ -5113,9 +5117,9 @@ Take the computer player out of a seat.
 
 ### POST /api/tables/{table_id}/bury
 
-Bury
+Play: put back five cards and name trump
 
-After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are written as in get_table.
+After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -5136,6 +5140,7 @@ After winning the auction: put exactly five of your cards back and name trump (r
 | `cards` | array of string | no |  |  |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `trump` | string | no |  |  |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
 
@@ -5223,9 +5228,9 @@ Change the text of a line you wrote in a table's chat.
 
 ### POST /api/tables/{table_id}/continue
 
-Continue hand
+Play: go on to the next hand
 
-Say you are ready for the next hand once one is over.
+Say you are ready for the next hand once one is over. With wait, the answer is your next turn, as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -5244,6 +5249,7 @@ Say you are ready for the next hand once one is over.
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
 
@@ -5411,9 +5417,9 @@ Whether people watching this table may see every hand.
 
 ### POST /api/tables/{table_id}/play
 
-Play card
+Play: play a card
 
-Play one card on your turn, from game.legal in get_table.
+Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -5433,6 +5439,7 @@ Play one card on your turn, from game.legal in get_table.
 |---|---|---|---|---|
 | `card` | string | no |  |  |
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
 
@@ -5783,9 +5790,9 @@ Take an empty seat, 0 to 3.
 
 ### POST /api/tables/{table_id}/start
 
-Start table
+Play: deal
 
-Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch.
+Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch. With wait, the answer is your first turn, as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -5806,6 +5813,7 @@ Deal, once all four seats are filled: the host's call. dealer is the seat that d
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `dealer` | integer or null | no |  |  |
 | `random_dealer` | boolean | no |  |  |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
 
 **Reply 200**: Success
 
@@ -5914,6 +5922,28 @@ How long a finished trick stays on this table, in milliseconds: 500, 800, 1100, 
 |---|---|---|---|---|
 | `csrf_token` | string | no |  | From GET /api/me. Browser sessions only. |
 | `ms` | integer | no |  |  |
+
+**Reply 200**: Success
+
+### GET /api/tables/{table_id}/turn
+
+Play: wait for your turn
+
+Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table.
+
+|  |  |
+|---|---|
+| Who may call | browser session or API key, anyone signed in |
+| MCP tool | [`wait_for_turn`](mcp.md#wait_for_turn) |
+| Errors | 400, 401, 429, 503 |
+
+**Parameters**
+
+| Name | In | Type | Required | Limits | Description |
+|---|---|---|---|---|---|
+| `table_id` | path | string | yes |  |  |
+| `wait` | query | integer or null | no | 0 to 20 | Seconds to wait for a decision to be needed. Default 20; 0 answers at once. |
+| `since` | query | integer | no | at least 0 | The cursor of the last answer: happened then starts after it. Left out, it starts after your own last move. |
 
 **Reply 200**: Success
 

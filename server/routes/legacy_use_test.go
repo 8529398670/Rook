@@ -46,7 +46,7 @@ func TestTheInstancesScreenCountsLegacyUse( t *testing.T ) {
 	t.Cleanup( func() { manager.Close() } )
 	static_server , _ := static.New( fstest.MapFS{ "index.html": { Data: []byte( "index" ) } } )
 	settings := config.NewStaticHolder( cfg )
-	handlers := New( manager , settings , security.New( manager , settings ) , nil , static_server , "test" )
+	handlers := New( manager , settings , security.New( manager , settings ) , testLanguage( t ) , static_server , "test" )
 	app := fiber.New()
 	app.Use( checkReplies( t ) )
 	handlers.Register( app )

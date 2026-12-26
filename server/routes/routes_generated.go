@@ -1331,14 +1331,14 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Errors: []int{ 401 },
 	} , handlers.ListTables , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables" , apidoc.Op{
-		Summary: "Create table",
-		Description: "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). Then fill the seats and call start_table. Answers with your view of the table.",
+		Summary: "Play: start a game or open a table",
+		Description: "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). bots fills the other seats with computer players of that level and deals, which is the quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the table, or with wait your first turn, as wait_for_turn gives it.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.CreateTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}" , apidoc.Op{
 		Summary: "Get table",
-		Description: "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
+		Description: "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Each of seats has its seat number, 0 to 3 clockwise, and its team: 0 and 2 are team 0, 1 and 3 team 1, and scores and other pairs are in team order. rules has the order cards rank in, the points on each, and how the game is played at this table. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 },
 	} , handlers.GetTable , handlers.Guard.RequireLogin )
@@ -1355,8 +1355,8 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetAutoPlay , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/bid" , apidoc.Op{
-		Summary: "Bid",
-		Description: "Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.",
+		Summary: "Play: bid or pass",
+		Description: "Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass. With wait, the answer is your next turn, as wait_for_turn gives it.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Bid , handlers.Guard.RequireLogin )
@@ -1379,8 +1379,8 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.RemoveBot , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/bury" , apidoc.Op{
-		Summary: "Bury",
-		Description: "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are written as in get_table.",
+		Summary: "Play: put back five cards and name trump",
+		Description: "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.Bury , handlers.Guard.RequireLogin )
@@ -1403,8 +1403,8 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.EditChatAtTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/continue" , apidoc.Op{
-		Summary: "Continue hand",
-		Description: "Say you are ready for the next hand once one is over.",
+		Summary: "Play: go on to the next hand",
+		Description: "Say you are ready for the next hand once one is over. With wait, the answer is your next turn, as wait_for_turn gives it.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.ContinueHand , handlers.Guard.RequireLogin )
@@ -1452,8 +1452,8 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetTableObservers , handlers.Guard.RequireAdmin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/play" , apidoc.Op{
-		Summary: "Play card",
-		Description: "Play one card on your turn, from game.legal in get_table.",
+		Summary: "Play: play a card",
+		Description: "Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.PlayCard , handlers.Guard.RequireLogin )
@@ -1536,8 +1536,8 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SitAtTable , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/start" , apidoc.Op{
-		Summary: "Start table",
-		Description: "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch.",
+		Summary: "Play: deal",
+		Description: "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch. With wait, the answer is your first turn, as wait_for_turn gives it.",
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.StartTable , handlers.Guard.RequireLogin )
@@ -1565,6 +1565,12 @@ func ( handlers *Handlers ) mountDeclared( app *fiber.App ) {
 		Tag: "Tables",
 		Errors: []int{ 400 , 401 , 403 },
 	} , handlers.SetTableTrickPause , handlers.Guard.RequireLogin )
+	apidoc.MountStream( app , "GET" , "/api/tables/{table_id}/turn" , apidoc.Op{
+		Summary: "Play: wait for your turn",
+		Description: "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table.",
+		Tag: "Tables",
+		Errors: []int{ 400 , 401 },
+	} , handlers.GetTurn , handlers.Guard.RequireLogin )
 	apidoc.MountStream( app , "POST" , "/api/tables/{table_id}/undo" , apidoc.Op{
 		Summary: "Undo",
 		Description: "Take the last move back. The game is held until resume_table.",
@@ -1984,13 +1990,13 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	} , throughRoute ) )
 	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/bid" , handlers.Bid , mcp.Tool{
 		Name: "bid",
-		Title: "Bid",
-		Description: "Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.",
+		Title: "Play: bid or pass",
+		Description: "Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass. With wait, the answer is your next turn, as wait_for_turn gives it.",
 	} , throughRoute ) )
 	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/bury" , handlers.Bury , mcp.Tool{
 		Name: "bury",
-		Title: "Bury",
-		Description: "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are written as in get_table.",
+		Title: "Play: put back five cards and name trump",
+		Description: "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
 	} , throughRoute ) )
 	server.Register( mcp.ForRoute( "POST /api/account/login-link/cancel" , handlers.cancelMyLoginLink , mcp.Tool{
 		Name: "cancel_my_login_link",
@@ -2015,8 +2021,8 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	} , throughRoute ) )
 	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/continue" , handlers.ContinueHand , mcp.Tool{
 		Name: "continue_hand",
-		Title: "Continue hand",
-		Description: "Say you are ready for the next hand once one is over.",
+		Title: "Play: go on to the next hand",
+		Description: "Say you are ready for the next hand once one is over. With wait, the answer is your next turn, as wait_for_turn gives it.",
 	} , throughRoute ) )
 	server.Register( mcp.ForRoute( "POST /api/account/login-link" , handlers.createMyLoginLink , mcp.Tool{
 		Name: "create_my_login_link",
@@ -2025,8 +2031,8 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	} , withLoginLinkURL ) )
 	server.Register( mcp.ForStream( "POST /api/tables" , handlers.CreateTable , mcp.Tool{
 		Name: "create_table",
-		Title: "Create table",
-		Description: "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). Then fill the seats and call start_table. Answers with your view of the table.",
+		Title: "Play: start a game or open a table",
+		Description: "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). bots fills the other seats with computer players of that level and deals, which is the quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the table, or with wait your first turn, as wait_for_turn gives it.",
 	} , throughRoute ) )
 	server.Register( mcp.ForRoute( "POST /api/account/backgrounds/{background_id}/delete" , handlers.deleteBackground , mcp.Tool{
 		Name: "delete_background",
@@ -2106,7 +2112,7 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	server.Register( mcp.ForStream( "GET /api/tables/{table_id}" , handlers.GetTable , mcp.Tool{
 		Name: "get_table",
 		Title: "Get table",
-		Description: "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
+		Description: "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Each of seats has its seat number, 0 to 3 clockwise, and its team: 0 and 2 are team 0, 1 and 3 team 1, and scores and other pairs are in team order. rules has the order cards rank in, the points on each, and how the game is played at this table. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
 		ReadOnly: true,
 	} , throughRoute ) )
 	server.Register( mcp.ForStream( "GET /api/tables/{table_id}/history" , handlers.GetHistory , mcp.Tool{
@@ -2189,8 +2195,8 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	} , throughRoute ) )
 	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/play" , handlers.PlayCard , mcp.Tool{
 		Name: "play_card",
-		Title: "Play card",
-		Description: "Play one card on your turn, from game.legal in get_table.",
+		Title: "Play: play a card",
+		Description: "Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
 	} , throughRoute ) )
 	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/redo" , handlers.Redo , mcp.Tool{
 		Name: "redo_move",
@@ -2346,8 +2352,8 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 	} , throughRoute ) )
 	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/start" , handlers.StartTable , mcp.Tool{
 		Name: "start_table",
-		Title: "Start table",
-		Description: "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch.",
+		Title: "Play: deal",
+		Description: "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch. With wait, the answer is your first turn, as wait_for_turn gives it.",
 	} , throughRoute ) )
 	server.Register( mcp.ForStream( "POST /api/tables/{table_id}/undo" , handlers.Undo , mcp.Tool{
 		Name: "undo_move",
@@ -2358,6 +2364,12 @@ func ( handlers *Handlers ) registerDeclaredTools( server *mcp.Server ) {
 		Name: "unshuffle_bot_look",
 		Title: "Unshuffle seat bot",
 		Description: "Put back the name, emoji and color a computer player had before its last shuffle.",
+	} , throughRoute ) )
+	server.Register( mcp.ForStream( "GET /api/tables/{table_id}/turn" , handlers.GetTurn , mcp.Tool{
+		Name: "wait_for_turn",
+		Title: "Play: wait for your turn",
+		Description: "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table.",
+		ReadOnly: true,
 	} , throughRoute ) )
 	server.Register( mcp.ForRoute( "GET /api/me" , handlers.getMe , mcp.Tool{
 		Name: "whoami",

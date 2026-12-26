@@ -2566,9 +2566,9 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
-        "title": "Bid"
+        "title": "Play: bid or pass"
       },
-      "description": "Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.",
+      "description": "Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass. With wait, the answer is your next turn, as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2580,6 +2580,12 @@
           },
           "table_id": {
             "type": "string"
+          },
+          "wait": {
+            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -2589,7 +2595,7 @@
       },
       "name": "bid",
       "route": "POST /api/tables/{table_id}/bid",
-      "title": "Bid"
+      "title": "Play: bid or pass"
     },
     {
       "adminOnly": false,
@@ -2597,9 +2603,9 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
-        "title": "Bury"
+        "title": "Play: put back five cards and name trump"
       },
-      "description": "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are written as in get_table.",
+      "description": "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2617,6 +2623,12 @@
           },
           "trump": {
             "type": "string"
+          },
+          "wait": {
+            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -2626,7 +2638,7 @@
       },
       "name": "bury",
       "route": "POST /api/tables/{table_id}/bury",
-      "title": "Bury"
+      "title": "Play: put back five cards and name trump"
     },
     {
       "adminOnly": false,
@@ -2733,14 +2745,23 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
-        "title": "Continue hand"
+        "title": "Play: go on to the next hand"
       },
-      "description": "Say you are ready for the next hand once one is over.",
+      "description": "Say you are ready for the next hand once one is over. With wait, the answer is your next turn, as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "csrf_token": {
+            "type": "string"
+          },
           "table_id": {
             "type": "string"
+          },
+          "wait": {
+            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -2750,7 +2771,7 @@
       },
       "name": "continue_hand",
       "route": "POST /api/tables/{table_id}/continue",
-      "title": "Continue hand"
+      "title": "Play: go on to the next hand"
     },
     {
       "adminOnly": false,
@@ -2795,12 +2816,16 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
-        "title": "Create table"
+        "title": "Play: start a game or open a table"
       },
-      "description": "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). Then fill the seats and call start_table. Answers with your view of the table.",
+      "description": "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). bots fills the other seats with computer players of that level and deals, which is the quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the table, or with wait your first turn, as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "bots": {
+            "description": "Start a game right away: fill the other three seats with computer players of this level (easy, normal, skilled, hard, expert or master) and deal.",
+            "type": "string"
+          },
           "csrf_token": {
             "type": "string"
           },
@@ -2829,13 +2854,19 @@
           },
           "trick_pause_ms": {
             "type": "integer"
+          },
+          "wait": {
+            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "type": "object"
       },
       "name": "create_table",
       "route": "POST /api/tables",
-      "title": "Create table"
+      "title": "Play: start a game or open a table"
     },
     {
       "adminOnly": false,
@@ -3190,7 +3221,7 @@
         "readOnlyHint": true,
         "title": "Get table"
       },
-      "description": "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
+      "description": "Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the cards you may play (game.legal). Each of seats has its seat number, 0 to 3 clockwise, and its team: 0 and 2 are team 0, 1 and 3 team 1, and scores and other pairs are in team order. rules has the order cards rank in, the points on each, and how the game is played at this table. Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3609,9 +3640,9 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
-        "title": "Play card"
+        "title": "Play: play a card"
       },
-      "description": "Play one card on your turn, from game.legal in get_table.",
+      "description": "Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3623,6 +3654,12 @@
           },
           "table_id": {
             "type": "string"
+          },
+          "wait": {
+            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -3632,7 +3669,7 @@
       },
       "name": "play_card",
       "route": "POST /api/tables/{table_id}/play",
-      "title": "Play card"
+      "title": "Play: play a card"
     },
     {
       "adminOnly": false,
@@ -4726,9 +4763,9 @@
         "destructiveHint": false,
         "openWorldHint": false,
         "readOnlyHint": false,
-        "title": "Start table"
+        "title": "Play: deal"
       },
-      "description": "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch.",
+      "description": "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch. With wait, the answer is your first turn, as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4746,6 +4783,12 @@
           },
           "table_id": {
             "type": "string"
+          },
+          "wait": {
+            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -4755,7 +4798,7 @@
       },
       "name": "start_table",
       "route": "POST /api/tables/{table_id}/start",
-      "title": "Start table"
+      "title": "Play: deal"
     },
     {
       "adminOnly": false,
@@ -4812,6 +4855,45 @@
       "name": "unshuffle_bot_look",
       "route": "POST /api/tables/{table_id}/seat/unshuffle",
       "title": "Unshuffle seat bot"
+    },
+    {
+      "adminOnly": false,
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Play: wait for your turn"
+      },
+      "description": "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "since": {
+            "description": "The cursor of the last answer: happened then starts after it. Left out, it starts after your own last move.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "table_id": {
+            "type": "string"
+          },
+          "wait": {
+            "description": "Seconds to wait for a decision to be needed. Default 20; 0 answers at once.",
+            "maximum": 20,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "table_id"
+        ],
+        "type": "object"
+      },
+      "name": "wait_for_turn",
+      "route": "GET /api/tables/{table_id}/turn",
+      "title": "Play: wait for your turn"
     },
     {
       "adminOnly": false,

@@ -23,6 +23,10 @@ type createTableRequest struct {
 	// TrickPauseMS is the new table's pause after a finished trick, one of
 	// models.TrickPauses; 0 or left out follows the app-wide default.
 	TrickPauseMS int              `json:"trick_pause_ms,omitempty"`
+	// Bots, a level, fills the other three seats with computer players of
+	// that level and deals.
+	Bots      string             `json:"bots,omitempty" jsonschema_description:"Start a game right away: fill the other three seats with computer players of this level (easy, normal, skilled, hard, expert or master) and deal."`
+	waitRequest
 	CSRFToken string             `json:"csrf_token,omitempty"`
 }
 
@@ -118,7 +122,7 @@ func ( handlers *Handlers ) tableResult( c fiber.Ctx , id string , action_err er
 		err = handlers.tableError( c , view_err )
 		return
 	}
-	err = c.JSON( view )
+	err = c.JSON( tableReply{ TableView: view , Rules: handlers.rulesOf( view.Options ) } )
 	return
 }
 
@@ -170,9 +174,11 @@ func ( handlers *Handlers ) ListTables( c fiber.Ctx , in *apidoc.None ) ( err er
 	return
 }
 
-// @route("POST /api/tables", summary="Create table", tag="Tables",
+// @route("POST /api/tables", summary="Play: start a game or open a table", tag="Tables",
 //     description="Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 "
-//         "is a single hand). Then fill the seats and call start_table. Answers with your view of the table.",
+//         "is a single hand). bots fills the other seats with computer players of that level and deals, which is the "
+//         "quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the "
+//         "table, or with wait your first turn, as wait_for_turn gives it.",
 //     mcp="create_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) CreateTable( c fiber.Ctx , in *createTableIn ) ( err error ) {
@@ -183,6 +189,10 @@ func ( handlers *Handlers ) CreateTable( c fiber.Ctx , in *createTableIn ) ( err
 	}
 	if models.ValidTrickPause( body.TrickPauseMS ) == false {
 		err = handlers.tableError( c , tables.ErrBadTrickPause )
+		return
+	}
+	if _ , ok := game.ParseLevel( body.Bots ); ok == false {
+		err = handlers.tableError( c , game.ErrBadLevel )
 		return
 	}
 	user := security.UserFrom( c )
@@ -197,14 +207,32 @@ func ( handlers *Handlers ) CreateTable( c fiber.Ctx , in *createTableIn ) ( err
 			return
 		}
 	}
+	if body.Bots != "" {
+		if deal_err := handlers.dealWithBots( c , id , user , body.Bots ); deal_err != nil {
+			err = handlers.tableError( c , deal_err )
+			return
+		}
+	}
 	c.Status( fiber.StatusCreated )
-	err = handlers.tableResult( c , id , nil )
+	err = handlers.moveResult( c , id , body.Wait , 0 , nil )
+	return
+}
+
+// dealWithBots fills a new table's other seats and deals.
+func ( handlers *Handlers ) dealWithBots( c fiber.Ctx , id string , user *models.User , level string ) ( err error ) {
+	look := tables.BotLook{ Names: handlers.randomBotNames( c ) , Icons: models.BotIcons }
+	for seat := 1; seat < 4; seat++ {
+		if err = handlers.hub( c ).AddBotLooking( id , user , seat , level , look ); err != nil { return }
+	}
+	err = handlers.hub( c ).Start( id , user , tables.DealerHost )
 	return
 }
 
 // @route("GET /api/tables/{table_id}", summary="Get table", tag="Tables",
 //     description="Your view of a table: seats, chat and, in game, the phase, whose turn it is, your hand and the "
-//         "cards you may play (game.legal). Seats are numbered 0 to 3; 0 and 2 are partners against 1 and 3. "
+//         "cards you may play (game.legal). Each of seats has its seat number, 0 to 3 clockwise, and its team: 0 "
+//         "and 2 are team 0, 1 and 3 team 1, and scores and other pairs are in team order. rules has the order "
+//         "cards rank in, the points on each, and how the game is played at this table. "
 //         "Cards are written R1 to R14 (red), B (black), Y (yellow), G (green) and ROOK.",
 //     mcp="get_table", read_only=True, call=throughRoute,
 // )
@@ -470,13 +498,14 @@ func ( handlers *Handlers ) GetRecord( c fiber.Ctx , in *getRecordIn ) ( err err
 type startRequest struct {
 	Dealer       *int   `json:"dealer,omitempty"`
 	RandomDealer bool   `json:"random_dealer,omitempty"`
+	waitRequest
 	CSRFToken    string `json:"csrf_token,omitempty"`
 }
 
-// @route("POST /api/tables/{table_id}/start", summary="Start table", tag="Tables",
+// @route("POST /api/tables/{table_id}/start", summary="Play: deal", tag="Tables",
 //     description="Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, "
 //         "random_dealer draws one, and with neither it is the host. After a finished game this starts a "
-//         "rematch.",
+//         "rematch. With wait, the answer is your first turn, as wait_for_turn gives it.",
 //     mcp="start_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) StartTable( c fiber.Ctx , in *startTableIn ) ( err error ) {
@@ -490,7 +519,7 @@ func ( handlers *Handlers ) StartTable( c fiber.Ctx , in *startTableIn ) ( err e
 		if dealer < 0 { dealer = 4 }
 	}
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.hub( c ).Start( id , security.UserFrom( c ) , dealer ) )
+	err = handlers.moveResult( c , id , body.Wait , 0 , handlers.hub( c ).Start( id , security.UserFrom( c ) , dealer ) )
 	return
 }
 

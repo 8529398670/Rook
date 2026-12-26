@@ -32,6 +32,9 @@
   color-scheme: light;
 
   --fg: #1f1d1a;
+  /* The page's own text color, worked out here: for something on a page
+     surface inside an area that gives --fg another value (the game's bar). */
+  --page-fg: var(--fg);
   --fg-muted: #6e665a;
   --bg: #f4eee3;
   --card-bg: #fffdf8;

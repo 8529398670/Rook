@@ -9,6 +9,10 @@ import (
 )
 
 type SeatInfo struct {
+	// Seat is 0 to 3, clockwise, and Team 0 or 1: the seats across from each
+	// other. Scores and other pairs of numbers are in team order.
+	Seat    int    `json:"seat"`
+	Team    int    `json:"team"`
 	Kind    string `json:"kind"`
 	UserID  uint64 `json:"user_id,omitempty"`
 	Name    string `json:"name"`
@@ -150,6 +154,8 @@ type Summary struct {
 	CanManage  bool         `json:"can_manage"`
 	HandNumber int          `json:"hand_number"`
 	Scores     [2]int       `json:"scores"`
+	// YourTurn: the game is waiting on you.
+	YourTurn   bool         `json:"your_turn"`
 	UpdatedAt  time.Time    `json:"updated_at"`
 }
 
@@ -157,6 +163,8 @@ type Summary struct {
 func ( table *Table ) seatInfo() ( seats [4]SeatInfo ) {
 	for index , seat := range table.Seats {
 		seats[ index ] = SeatInfo{
+			Seat:    index,
+			Team:    game.TeamOf( index ),
 			Kind:    seat.Kind,
 			UserID:  seat.UserID,
 			Name:    seat.shownName(),
@@ -340,6 +348,7 @@ func ( hub *Hub ) summariesHere( user *models.User ) ( summaries []Summary ) {
 		if table.Game != nil {
 			summary.HandNumber = table.Game.HandNumber
 			summary.Scores = table.Game.Scores
+			summary.YourTurn = summary.You >= 0 && summary.Status == StatusPlaying && table.Game.IsTurn( summary.You ) && table.autoPlays( summary.You ) == false
 		}
 		table.mu.Unlock()
 		summaries = append( summaries , summary )

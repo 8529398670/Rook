@@ -69,6 +69,7 @@ func TestAutoPlayStaysWithThePersonNotTheSeat( t *testing.T ) {
 	table.mu.Lock()
 	defer table.mu.Unlock()
 	table.Game.Phase = game.PhasePlaying
+	table.Game.Trump = game.Red // a bot may move before the test is done
 	table.AutoPlay = map[ uint64 ]int{ person.ID: table.Game.HandNumber }
 	if table.autoPlays( 0 ) == false { t.Fatalf( "auto play should be on for Ana" ) }
 
@@ -92,6 +93,7 @@ func TestAutoPlayUsesThePersonsLevel( t *testing.T ) {
 	table := hub.table( id )
 	table.mu.Lock()
 	table.Game.Phase = game.PhasePlaying
+	table.Game.Trump = game.Red // a bot may move before the test is done
 	table.mu.Unlock()
 
 	level := func() ( result game.Level ) {

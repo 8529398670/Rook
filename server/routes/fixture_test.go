@@ -17,6 +17,7 @@ import (
 	db "rook/server/db"
 	encryption "rook/server/encryption"
 	instances "rook/server/instances"
+	language "rook/server/language"
 	models "rook/server/models"
 	security "rook/server/security"
 	static "rook/server/static"
@@ -33,6 +34,13 @@ func TestMain( m *testing.M ) {
 // What the tests in this package share: an app wired through the real routes,
 // and a browser to drive it with. Anything one feature's tests alone use stays
 // in that feature's test file, since a project can leave the feature out.
+
+func testLanguage( t *testing.T ) ( lang *language.Language ) {
+	t.Helper()
+	lang , err := language.Parse( readConfig( t , "language.yaml" ) )
+	if err != nil { t.Fatal( err ) }
+	return
+}
 
 type authFixture struct {
 	app   *fiber.App
@@ -87,7 +95,7 @@ func newAuthFixture( t *testing.T ) ( fixture *authFixture ) {
 
 	static_server , _ := static.New( fstest.MapFS{ "index.html": { Data: []byte( "index" ) } } )
 	settings := config.NewStaticHolder( cfg )
-	handlers := New( manager , settings , security.New( manager , settings ) , nil , static_server , "test" )
+	handlers := New( manager , settings , security.New( manager , settings ) , testLanguage( t ) , static_server , "test" )
 	app := fiber.New()
 	app.Use( checkReplies( t ) )
 	handlers.Register( app )

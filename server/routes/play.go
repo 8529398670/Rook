@@ -3,6 +3,7 @@ package routes
 import (
 	fiber "github.com/gofiber/fiber/v3"
 
+	game "rook/server/game"
 	security "rook/server/security"
 	tables "rook/server/tables"
 )
@@ -14,67 +15,88 @@ type bidRequest struct {
 	// Amount 0 is a pass. A separate pass endpoint would be one more route
 	// for the same decision.
 	Amount    int    `json:"amount,omitempty"`
+	waitRequest
 	CSRFToken string `json:"csrf_token,omitempty"`
 }
 
 type buryRequest struct {
 	Cards     []string `json:"cards,omitempty"`
 	Trump     string   `json:"trump,omitempty"`
+	waitRequest
 	CSRFToken string   `json:"csrf_token,omitempty"`
 }
 
 type playRequest struct {
 	Card      string `json:"card,omitempty"`
+	waitRequest
 	CSRFToken string `json:"csrf_token,omitempty"`
 }
 
-// @route("POST /api/tables/{table_id}/bid", summary="Bid", tag="Tables",
-//     description="Bid on your turn in the auction: a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass.",
+type continueRequest struct {
+	waitRequest
+	CSRFToken string `json:"csrf_token,omitempty"`
+}
+
+// @route("POST /api/tables/{table_id}/bid", summary="Play: bid or pass", tag="Tables",
+//     description="Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to "
+//         "pass. With wait, the answer is your next turn, as wait_for_turn gives it.",
 //     mcp="bid", call=throughRoute,
 // )
 func ( handlers *Handlers ) Bid( c fiber.Ctx , in *bidIn ) ( err error ) {
 	body := in.bidRequest
 	id , user := c.Params( "table_id" ) , security.UserFrom( c )
+	cursor := handlers.turnCursor( c , id , body.Wait )
 	var action_err error
 	if body.Amount == 0 {
 		action_err = handlers.hub( c ).Pass( id , user )
 	} else {
 		action_err = handlers.hub( c ).Bid( id , user , body.Amount )
 	}
-	err = handlers.tableResult( c , id , action_err )
+	err = handlers.moveResult( c , id , body.Wait , cursor , action_err )
 	return
 }
 
-// @route("POST /api/tables/{table_id}/bury", summary="Bury", tag="Tables",
+// @route("POST /api/tables/{table_id}/bury", summary="Play: put back five cards and name trump", tag="Tables",
 //     description="After winning the auction: put exactly five of your cards back and name trump (red, black, yellow "
-//         "or green). Cards are written as in get_table.",
+//         "or green). Cards are G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn "
+//         "gives it.",
 //     mcp="bury", call=throughRoute,
 // )
 func ( handlers *Handlers ) Bury( c fiber.Ctx , in *buryIn ) ( err error ) {
 	body := in.buryRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.hub( c ).Bury( id , security.UserFrom( c ) , body.Cards , body.Trump ) )
+	cursor := handlers.turnCursor( c , id , body.Wait )
+	cards , action_err := spokenCards( body.Cards )
+	if color , ok := game.ReadColor( body.Trump ); ok { body.Trump = color.String() }
+	if action_err == nil { action_err = handlers.hub( c ).Bury( id , security.UserFrom( c ) , cards , body.Trump ) }
+	err = handlers.moveResult( c , id , body.Wait , cursor , action_err )
 	return
 }
 
-// @route("POST /api/tables/{table_id}/play", summary="Play card", tag="Tables",
-//     description="Play one card on your turn, from game.legal in get_table.",
+// @route("POST /api/tables/{table_id}/play", summary="Play: play a card", tag="Tables",
+//     description="Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or "
+//         "the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
 //     mcp="play_card", call=throughRoute,
 // )
 func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error ) {
 	body := in.playRequest
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.hub( c ).Play( id , security.UserFrom( c ) , body.Card ) )
+	cursor := handlers.turnCursor( c , id , body.Wait )
+	card , action_err := game.ReadCard( body.Card )
+	if action_err == nil { action_err = handlers.hub( c ).Play( id , security.UserFrom( c ) , card.ID() ) }
+	err = handlers.moveResult( c , id , body.Wait , cursor , action_err )
 	return
 }
 
-// @route("POST /api/tables/{table_id}/continue", summary="Continue hand", tag="Tables",
-//     description="Say you are ready for the next hand once one is over.",
+// @route("POST /api/tables/{table_id}/continue", summary="Play: go on to the next hand", tag="Tables",
+//     description="Say you are ready for the next hand once one is over. With wait, the answer is your next turn, as "
+//         "wait_for_turn gives it.",
 //     mcp="continue_hand", call=throughRoute,
 // )
 func ( handlers *Handlers ) ContinueHand( c fiber.Ctx , in *continueHandIn ) ( err error ) {
 	id := c.Params( "table_id" )
-	err = handlers.tableResult( c , id , handlers.hub( c ).Continue( id , security.UserFrom( c ) ) )
+	cursor := handlers.turnCursor( c , id , in.Wait )
+	err = handlers.moveResult( c , id , in.Wait , cursor , handlers.hub( c ).Continue( id , security.UserFrom( c ) ) )
 	return
 }
 
