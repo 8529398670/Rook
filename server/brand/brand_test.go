@@ -5,6 +5,7 @@ import (
 	json "encoding/json"
 	image "image"
 	png "image/png"
+	os "os"
 	exec "os/exec"
 	testing "testing"
 )
@@ -86,4 +87,18 @@ func TestOwnIconIsUsed( t *testing.T ) {
 	if bytes.Contains( files[ "/icon.svg" ].body , []byte( "data:image/png;base64," ) ) == false {
 		t.Fatal( "icon.svg does not show the app's own icon" )
 	}
+}
+
+// This app has its own icon. Without static/icon.png the home screen gets
+// the monogram instead, whatever other icon files are in static/.
+func TestThisAppHasItsOwnIcon( t *testing.T ) {
+	source , err := os.Open( "../../static/" + OwnIcon )
+	if err != nil { t.Fatal( err ) }
+	defer source.Close()
+	picture , err := png.Decode( source )
+	if err != nil { t.Fatal( err ) }
+	size := picture.Bounds().Size()
+	if size.X != size.Y || size.X < 512 { t.Fatalf( "%s is %v, not square and 512px or larger" , OwnIcon , size ) }
+	// The art fills the square: iOS shows a transparent corner as black.
+	if _ , _ , _ , alpha := picture.At( 0 , 0 ).RGBA(); alpha != 0xffff { t.Fatal( "the corner is transparent" ) }
 }
