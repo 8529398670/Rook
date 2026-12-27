@@ -1130,7 +1130,7 @@ Hold an empty seat for someone who already has an account (list_team has the ids
 
 ## bid
 
-Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass. With wait, the answer is your next turn, as wait_for_turn gives it.
+Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass. With wait, the answer is as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -1146,11 +1146,11 @@ Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to 
 | `csrf_token` | string | no |  |  |
 | `table_id` | string | yes |  |  |
 | `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
-| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds. |
 
 ## bury
 
-After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.
+After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are G14, green 14 or the Rook. With wait, the answer is as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -1167,7 +1167,7 @@ After winning the auction: put exactly five of your cards back and name trump (r
 | `table_id` | string | yes |  |  |
 | `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
 | `trump` | string | no |  |  |
-| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds. |
 
 ## cancel_my_login_link
 
@@ -1236,7 +1236,7 @@ Close a conversation's tab; the next message opens it again and nothing is delet
 
 ## continue_hand
 
-Say you are ready for the next hand once one is over. With wait, the answer is your next turn, as wait_for_turn gives it.
+Say you are ready for the next hand once one is over. With wait, the answer is as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -1251,7 +1251,7 @@ Say you are ready for the next hand once one is over. With wait, the answer is y
 | `csrf_token` | string | no |  |  |
 | `table_id` | string | yes |  |  |
 | `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
-| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds. |
 
 ## create_my_login_link
 
@@ -1272,7 +1272,7 @@ A link that signs your own account in on a browser or another device. An API key
 
 ## create_table
 
-Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). bots fills the other seats with computer players of that level and deals, which is the quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the table, or with wait your first turn, as wait_for_turn gives it.
+Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). bots fills the other seats with computer players of that level and deals, which is the quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the table, or with wait as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -1294,7 +1294,7 @@ Open a table called name, with you in seat 0 as its host. options.play_to is the
 | `options.rook_rank` | string | no |  |  |
 | `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
 | `trick_pause_ms` | integer | no |  |  |
-| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds. |
 
 ## delete_background
 
@@ -1782,7 +1782,7 @@ Open your conversation with a player, starting one if there is none.
 
 ## play_card
 
-Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.
+Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or the Rook. With wait, the answer is as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -1798,7 +1798,7 @@ Play one card on your turn, from can_play in wait_for_turn (game.legal in get_ta
 | `csrf_token` | string | no |  |  |
 | `table_id` | string | yes |  |  |
 | `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
-| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds. |
 
 ## redo_move
 
@@ -2340,7 +2340,7 @@ Take an empty seat, 0 to 3.
 
 ## start_table
 
-Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch. With wait, the answer is your first turn, as wait_for_turn gives it.
+Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch. With wait, the answer is as wait_for_turn gives it.
 
 |  |  |
 |---|---|
@@ -2357,7 +2357,7 @@ Deal, once all four seats are filled: the host's call. dealer is the seat that d
 | `random_dealer` | boolean | no |  |  |
 | `table_id` | string | yes |  |  |
 | `teach` | boolean | no |  | With wait: add a lesson to the answer, as wait_for_turn does. |
-| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. |
+| `wait` | integer | no | 0 to 20 | Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds. |
 
 ## undo_move
 
@@ -2395,7 +2395,7 @@ Put back the name, emoji and color a computer player had before its last shuffle
 
 ## wait_for_turn
 
-Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table. To teach while playing, send teach.
+Waits for something to tell this player, then answers with say, sentences to read out: what happened and what they can do now. As a tool it answers each time something happens and tells each thing once; over plain HTTP it answers when they have something to decide. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait there is nothing to decide yet: tell the news and call it again. showing is news their screen shows only in in_ms milliseconds, such as the score while the last trick still lies there: never say it before then. The next decision comes once the screen has shown it all. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table. To teach while playing, send teach.
 
 |  |  |
 |---|---|
@@ -2407,10 +2407,10 @@ Waits until this player has something to decide, then answers with say, sentence
 
 | Field | Type | Required | Limits | Description |
 |---|---|---|---|---|
-| `since` | integer | no | at least 0 | The cursor of the last answer: happened then starts after it. Left out, it starts after your own last move. |
+| `since` | integer | no | at least 0 | The cursor of an answer, to hear again what came after it. Left out, a tool tells what this key has not heard yet, and a plain HTTP call what came after your own last move. |
 | `table_id` | string | yes |  |  |
 | `teach` | boolean | no |  | Add lesson, to teach this player: what a careful player would have counted by now, and the strategy that fits this turn. |
-| `wait` | integer or null | no | 0 to 20 | Seconds to wait for a decision to be needed. Default 20; 0 answers at once. |
+| `wait` | integer or null | no | 0 to 20 | The most seconds to wait for news or a decision. Default 20; 0 answers at once. |
 
 ## whoami
 

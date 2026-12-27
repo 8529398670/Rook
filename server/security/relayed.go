@@ -14,8 +14,9 @@ func MarkRelayed( inner *fasthttp.RequestCtx ) {
 	inner.SetUserValue( relayedKey{} , true )
 }
 
-// IsRelayed is true inside such a request. Only the rate limiter asks, so one
-// tool call counts once; the key and every guard are checked again.
+// IsRelayed is true inside such a request. The rate limiter asks, so one tool
+// call counts once, and turn.go, which answers an agent with news as it
+// happens; the key and every guard are checked again.
 func IsRelayed( c fiber.Ctx ) ( result bool ) {
 	result , _ = c.RequestCtx().UserValue( relayedKey{} ).( bool )
 	return

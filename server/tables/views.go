@@ -139,6 +139,9 @@ type TableView struct {
 	// Shareable links, given to the people at the table and to admins.
 	JoinCode  string `json:"join_code,omitempty"`
 	WatchCode string `json:"watch_code,omitempty"`
+
+	// Screen is what the viewer's own page is showing now, for turn.go.
+	Screen Screen `json:"-"`
 }
 
 // Summary is a lobby row: enough to choose a table, nothing about the cards.
@@ -256,6 +259,7 @@ func ( hub *Hub ) View( id string , viewer Viewer , options ViewOptions ) ( view
 		TrickPauseDefault: settings.TrickPause(),
 	}
 	if viewer.User != nil {
+		view.Screen = table.screenFor( viewer.User.ID )
 		view.IsHost = table.HostID == viewer.User.ID
 		view.CanInvite = viewer.User.MayInvite()
 		view.CanHint = viewer.User.CanHint && ( table.AllowHints || viewer.Admin ) && you >= 0

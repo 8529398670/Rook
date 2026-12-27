@@ -17,6 +17,17 @@ func ( fixture *mcpFixture ) turn( t *testing.T , key string , name string , arg
 	return
 }
 
+// decision is a call's answer, or the first one after it that asks for
+// something.
+func ( fixture *mcpFixture ) decision( t *testing.T , key string , name string , args string ) ( turn Turn ) {
+	t.Helper()
+	teach := strconv.FormatBool( strings.Contains( args , `"teach":true` ) )
+	for turn = fixture.turn( t , key , name , args ); turn.Todo == todoWait; {
+		turn = fixture.turn( t , key , "wait_for_turn" , `{"table_id":"`+turn.TableID+`","teach":`+teach+`}` )
+	}
+	return
+}
+
 func playerKey( t *testing.T , fixture *mcpFixture ) ( key string ) {
 	t.Helper()
 	fixture.cfg.MaxTables = 10
@@ -30,7 +41,7 @@ func playerKey( t *testing.T , fixture *mcpFixture ) ( key string ) {
 func TestAGameIsPlayedFromWhatTheAgentHears( t *testing.T ) {
 	fixture := newMCPFixture( t )
 	key := playerKey( t , fixture )
-	turn := fixture.turn( t , key , "create_table" , `{"name":"By voice","options":{"play_to":200},"bots":"easy","wait":20}` )
+	turn := fixture.decision( t , key , "create_table" , `{"name":"By voice","options":{"play_to":200},"bots":"easy","wait":20}` )
 	for index , is := range turnPlaces {
 		if player := turn.Players[ index ]; player.Seat != index || player.Team != index%2 || player.Is != is { t.Errorf( "seat %d: %+v" , index , player ) }
 	}
@@ -131,21 +142,21 @@ func TestThePlayToolsAreListedFirst( t *testing.T ) {
 func TestATurnCanTeach( t *testing.T ) {
 	fixture := newMCPFixture( t )
 	key := playerKey( t , fixture )
-	turn := fixture.turn( t , key , "create_table" , `{"name":"School","options":{"play_to":0},"bots":"easy","wait":20,"teach":true}` )
+	turn := fixture.decision( t , key , "create_table" , `{"name":"School","options":{"play_to":0},"bots":"easy","wait":20,"teach":true}` )
 	table := `{"table_id":"` + turn.TableID + `"`
 	if plain := fixture.turn( t , key , "wait_for_turn" , table+`}` ); plain.Lesson != nil { t.Errorf( "a lesson nobody asked for: %+v" , plain.Lesson ) }
 	for turn.Todo == todoBid {
 		if turn.Lesson == nil || turn.Lesson.Role != "bidding" || turn.Lesson.Read[ 0 ] != "hand" { t.Fatalf( "bidding: %+v" , turn.Lesson ) }
-		turn = fixture.turn( t , key , "bid" , table+`,"amount":0,"wait":20,"teach":true}` )
+		turn = fixture.decision( t , key , "bid" , table+`,"amount":0,"wait":20,"teach":true}` )
 	}
 	if turn.Todo == todoBury {
 		cards , _ := json.Marshal( turn.Hand[ :5 ] )
-		turn = fixture.turn( t , key , "bury" , table+`,"cards":`+string( cards )+`,"trump":"red","wait":20,"teach":true}` )
+		turn = fixture.decision( t , key , "bury" , table+`,"cards":`+string( cards )+`,"trump":"red","wait":20,"teach":true}` )
 	}
 	if turn.Todo != todoPlay || turn.Lesson == nil || len( turn.Lesson.Theory ) == 0 || len( turn.Lesson.Theory ) != len( turn.Lesson.Read ) || len( turn.Lesson.Colors ) != 4 {
 		t.Fatalf( "the first trick: %+v" , turn )
 	}
-	turn = fixture.turn( t , key , "play_card" , table+`,"card":"`+turn.CanPlay[ 0 ]+`","wait":20,"teach":true}` )
+	turn = fixture.decision( t , key , "play_card" , table+`,"card":"`+turn.CanPlay[ 0 ]+`","wait":20,"teach":true}` )
 	if turn.Lesson == nil || len( turn.Lesson.Theory ) != 0 || len( turn.Lesson.Read ) == 0 { t.Errorf( "the second trick: %+v" , turn.Lesson ) }
 }
 

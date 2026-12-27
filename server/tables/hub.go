@@ -104,6 +104,7 @@ func newNumbered( store *db.Store , conf *config.Holder , number uint32 ) ( hub 
 			upgraded = true
 		}
 		if upgraded { hub.persist( table ) }
+		table.screen.begin( table.Game )
 		hub.tables[ table.ID ] = table
 	}
 	// Resume any computer player whose turn it was when the server stopped.
@@ -177,6 +178,7 @@ func ( hub *Hub ) mutate( id string , fn func( table *Table ) error ) ( err erro
 	}
 	table.pruneRequests()
 	hub.settleBots( table )
+	table.screen.note( table.Game , time.Duration( table.trickPause( int( hub.trick_pause.Load() ) ) )*time.Millisecond , time.Now() )
 	table.ensureHost()
 	table.Version++
 	table.UpdatedAt = time.Now().UTC()

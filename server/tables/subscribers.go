@@ -24,6 +24,9 @@ type Subscriber struct {
 	// Quiet marks a global stream that does not count towards presence
 	// (Hub.WatchGlobal).
 	Quiet  bool
+	// Agent marks an agent waiting for news: someone at the table, but not a
+	// page that shows it.
+	Agent  bool
 	Notify chan struct{}
 	// table is what a table's stream is on, so it can be closed even once
 	// the table can no longer be reached from where it was opened.
@@ -45,8 +48,19 @@ func ( subscriber *Subscriber ) ring() {
 // SubscribeTable opens a stream on a table. Opening it is also how an invited
 // player "arrives": the seat stops showing as held for them.
 func ( hub *Hub ) SubscribeTable( id string , user_id uint64 , admin bool ) ( subscriber *Subscriber , err error ) {
+	subscriber , err = hub.subscribeTable( id , user_id , admin , false )
+	return
+}
+
+// SubscribeAgent is SubscribeTable for an agent that waits for news.
+func ( hub *Hub ) SubscribeAgent( id string , user_id uint64 , admin bool ) ( subscriber *Subscriber , err error ) {
+	subscriber , err = hub.subscribeTable( id , user_id , admin , true )
+	return
+}
+
+func ( hub *Hub ) subscribeTable( id string , user_id uint64 , admin bool , agent bool ) ( subscriber *Subscriber , err error ) {
 	if there := hub.holder( id ); there != nil {
-		subscriber , err = there.SubscribeTable( id , hub.toward( there , user_id ) , admin )
+		subscriber , err = there.subscribeTable( id , hub.toward( there , user_id ) , admin , agent )
 		return
 	}
 	table := hub.table( id )
@@ -55,7 +69,7 @@ func ( hub *Hub ) SubscribeTable( id string , user_id uint64 , admin bool ) ( su
 		return
 	}
 	subscriber = newSubscriber( user_id , admin )
-	subscriber.table = table
+	subscriber.table , subscriber.Agent = table , agent
 
 	table.mu.Lock()
 	table.subscribers[ subscriber ] = struct{}{}
@@ -94,6 +108,10 @@ func ( hub *Hub ) UnsubscribeTable( id string , subscriber *Subscriber ) {
 	if subscriber.UserID != 0 {
 		if table.left == nil { table.left = map[ uint64 ]time.Time{} }
 		table.left[ subscriber.UserID ] = time.Now()
+		if subscriber.Agent == false {
+			if table.page_left == nil { table.page_left = map[ uint64 ]time.Time{} }
+			table.page_left[ subscriber.UserID ] = time.Now()
+		}
 	}
 	table.mu.Unlock()
 	time.AfterFunc( onlineGrace + 100*time.Millisecond , func() {

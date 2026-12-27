@@ -39,7 +39,7 @@ type continueRequest struct {
 
 // @route("POST /api/tables/{table_id}/bid", summary="Play: bid or pass", tag="Tables",
 //     description="Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to "
-//         "pass. With wait, the answer is your next turn, as wait_for_turn gives it.",
+//         "pass. With wait, the answer is as wait_for_turn gives it.",
 //     mcp="bid", call=throughRoute,
 // )
 func ( handlers *Handlers ) Bid( c fiber.Ctx , in *bidIn ) ( err error ) {
@@ -58,7 +58,7 @@ func ( handlers *Handlers ) Bid( c fiber.Ctx , in *bidIn ) ( err error ) {
 
 // @route("POST /api/tables/{table_id}/bury", summary="Play: put back five cards and name trump", tag="Tables",
 //     description="After winning the auction: put exactly five of your cards back and name trump (red, black, yellow "
-//         "or green). Cards are G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn "
+//         "or green). Cards are G14, green 14 or the Rook. With wait, the answer is as wait_for_turn "
 //         "gives it.",
 //     mcp="bury", call=throughRoute,
 // )
@@ -75,7 +75,7 @@ func ( handlers *Handlers ) Bury( c fiber.Ctx , in *buryIn ) ( err error ) {
 
 // @route("POST /api/tables/{table_id}/play", summary="Play: play a card", tag="Tables",
 //     description="Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or "
-//         "the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
+//         "the Rook. With wait, the answer is as wait_for_turn gives it.",
 //     mcp="play_card", call=throughRoute,
 // )
 func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error ) {
@@ -89,7 +89,7 @@ func ( handlers *Handlers ) PlayCard( c fiber.Ctx , in *playCardIn ) ( err error
 }
 
 // @route("POST /api/tables/{table_id}/continue", summary="Play: go on to the next hand", tag="Tables",
-//     description="Say you are ready for the next hand once one is over. With wait, the answer is your next turn, as "
+//     description="Say you are ready for the next hand once one is over. With wait, the answer is as "
 //         "wait_for_turn gives it.",
 //     mcp="continue_hand", call=throughRoute,
 // )

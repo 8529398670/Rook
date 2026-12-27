@@ -241,6 +241,10 @@ type Table struct {
 	bot_timer   *time.Timer
 	// left is when each person's last stream closed, for online's grace.
 	left map[ uint64 ]time.Time
+	// page_left is the same for streams that were a page's, not an agent's.
+	page_left map[ uint64 ]time.Time
+	// screen is what the open pages are showing (screen.go).
+	screen screenClock
 }
 
 func validTableName( name string ) ( result string , ok bool ) {

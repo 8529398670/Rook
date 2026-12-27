@@ -2568,7 +2568,7 @@
         "readOnlyHint": false,
         "title": "Play: bid or pass"
       },
-      "description": "Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass. With wait, the answer is your next turn, as wait_for_turn gives it.",
+      "description": "Bid on your turn in the auction: amount is a multiple of 5 from game.min_bid to game.max_bid, or 0 to pass. With wait, the answer is as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2586,7 +2586,7 @@
             "type": "boolean"
           },
           "wait": {
-            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "description": "Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds.",
             "maximum": 20,
             "minimum": 0,
             "type": "integer"
@@ -2609,7 +2609,7 @@
         "readOnlyHint": false,
         "title": "Play: put back five cards and name trump"
       },
-      "description": "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
+      "description": "After winning the auction: put exactly five of your cards back and name trump (red, black, yellow or green). Cards are G14, green 14 or the Rook. With wait, the answer is as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2633,7 +2633,7 @@
             "type": "string"
           },
           "wait": {
-            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "description": "Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds.",
             "maximum": 20,
             "minimum": 0,
             "type": "integer"
@@ -2755,7 +2755,7 @@
         "readOnlyHint": false,
         "title": "Play: go on to the next hand"
       },
-      "description": "Say you are ready for the next hand once one is over. With wait, the answer is your next turn, as wait_for_turn gives it.",
+      "description": "Say you are ready for the next hand once one is over. With wait, the answer is as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2770,7 +2770,7 @@
             "type": "boolean"
           },
           "wait": {
-            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "description": "Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds.",
             "maximum": 20,
             "minimum": 0,
             "type": "integer"
@@ -2830,7 +2830,7 @@
         "readOnlyHint": false,
         "title": "Play: start a game or open a table"
       },
-      "description": "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). bots fills the other seats with computer players of that level and deals, which is the quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the table, or with wait your first turn, as wait_for_turn gives it.",
+      "description": "Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 is a single hand). bots fills the other seats with computer players of that level and deals, which is the quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the table, or with wait as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2872,7 +2872,7 @@
             "type": "integer"
           },
           "wait": {
-            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "description": "Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds.",
             "maximum": 20,
             "minimum": 0,
             "type": "integer"
@@ -3690,7 +3690,7 @@
         "readOnlyHint": false,
         "title": "Play: play a card"
       },
-      "description": "Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or the Rook. With wait, the answer is your next turn, as wait_for_turn gives it.",
+      "description": "Play one card on your turn, from can_play in wait_for_turn (game.legal in get_table): G14, green 14 or the Rook. With wait, the answer is as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3708,7 +3708,7 @@
             "type": "boolean"
           },
           "wait": {
-            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "description": "Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds.",
             "maximum": 20,
             "minimum": 0,
             "type": "integer"
@@ -4817,7 +4817,7 @@
         "readOnlyHint": false,
         "title": "Play: deal"
       },
-      "description": "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch. With wait, the answer is your first turn, as wait_for_turn gives it.",
+      "description": "Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, random_dealer draws one, and with neither it is the host. After a finished game this starts a rematch. With wait, the answer is as wait_for_turn gives it.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -4841,7 +4841,7 @@
             "type": "boolean"
           },
           "wait": {
-            "description": "Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table.",
+            "description": "Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds.",
             "maximum": 20,
             "minimum": 0,
             "type": "integer"
@@ -4920,12 +4920,12 @@
         "readOnlyHint": true,
         "title": "Play: wait for your turn"
       },
-      "description": "Waits until this player has something to decide, then answers with say, sentences to read out: what happened since their last move and what they can do now. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table. To teach while playing, send teach.",
+      "description": "Waits for something to tell this player, then answers with say, sentences to read out: what happened and what they can do now. As a tool it answers each time something happens and tells each thing once; over plain HTTP it answers when they have something to decide. todo names the decision: bid, bury, play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait there is nothing to decide yet: tell the news and call it again. showing is news their screen shows only in in_ms milliseconds, such as the score while the last trick still lies there: never say it before then. The next decision comes once the screen has shown it all. hand and can_play name the cards as people say them, such as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. rules has the order cards rank in, the points on each, and how the game is played at this table. To teach while playing, send teach.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "since": {
-            "description": "The cursor of the last answer: happened then starts after it. Left out, it starts after your own last move.",
+            "description": "The cursor of an answer, to hear again what came after it. Left out, a tool tells what this key has not heard yet, and a plain HTTP call what came after your own last move.",
             "minimum": 0,
             "type": "integer"
           },
@@ -4937,7 +4937,7 @@
             "type": "boolean"
           },
           "wait": {
-            "description": "Seconds to wait for a decision to be needed. Default 20; 0 answers at once.",
+            "description": "The most seconds to wait for news or a decision. Default 20; 0 answers at once.",
             "maximum": 20,
             "minimum": 0,
             "type": [

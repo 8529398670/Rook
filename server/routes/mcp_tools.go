@@ -44,8 +44,13 @@ func ( handlers *Handlers ) mcpInstructions( c fiber.Ctx ) ( text string ) {
 	text = "This is Rook, the four-player partnership card game, and you can play it for the person you act for, by voice " +
 		"or text. To start a game, call create_table with bots (a level) and wait 20; to go on with one, find it in " +
 		"list_tables (your_turn marks those waiting on them) and call wait_for_turn. Read say out loud, ask what they want " +
-		"to do, and make that move with bid, bury, play_card or continue_hand, always with wait 20: the answer is their next " +
-		"turn. While todo is wait, call wait_for_turn again. Make their choices for them only if they ask you to; a refusal " +
+		"to do, and make that move with bid, bury, play_card or continue_hand, always with wait 20. The answer " +
+		"comes as soon as there is news, while the others are still playing, and tells each thing once. While todo is wait " +
+		"there is nothing to decide: tell the news, then call wait_for_turn again, until todo names a decision. Talk along " +
+		"with the screen: happened is what the player can see now, and showing what they will see in in_ms milliseconds, such " +
+		"as the score while the last trick still lies on the table. Never say or hint at that before its time: talk about " +
+		"what is on the table meanwhile (a short sentence takes about 2 seconds), then say it. A little late is better than " +
+		"early. Never ask for a move that no answer has asked for. Make their choices for them only if they ask you to; a refusal " +
 		"such as must_follow_suit changes nothing, so say why and ask again. You can teach too: if they are learning, or ask " +
 		"why, send teach with each call. The answer's lesson has what a careful player would have counted by now and the " +
 		"strategy that fits the turn; explain their options in those terms, in a sentence or two, then let them choose. " +

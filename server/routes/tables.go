@@ -178,7 +178,7 @@ func ( handlers *Handlers ) ListTables( c fiber.Ctx , in *apidoc.None ) ( err er
 //     description="Open a table called name, with you in seat 0 as its host. options.play_to is the winning total (default 500; 0 "
 //         "is a single hand). bots fills the other seats with computer players of that level and deals, which is the "
 //         "quickest way to a game; without it, fill the seats and call start_table. Answers with your view of the "
-//         "table, or with wait your first turn, as wait_for_turn gives it.",
+//         "table, or with wait as wait_for_turn gives it.",
 //     mcp="create_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) CreateTable( c fiber.Ctx , in *createTableIn ) ( err error ) {
@@ -505,7 +505,7 @@ type startRequest struct {
 // @route("POST /api/tables/{table_id}/start", summary="Play: deal", tag="Tables",
 //     description="Deal, once all four seats are filled: the host's call. dealer is the seat that deals first, "
 //         "random_dealer draws one, and with neither it is the host. After a finished game this starts a "
-//         "rematch. With wait, the answer is your first turn, as wait_for_turn gives it.",
+//         "rematch. With wait, the answer is as wait_for_turn gives it.",
 //     mcp="start_table", call=throughRoute,
 // )
 func ( handlers *Handlers ) StartTable( c fiber.Ctx , in *startTableIn ) ( err error ) {

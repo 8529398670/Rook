@@ -95,6 +95,9 @@ type Handlers struct {
 	// game.bot_names_file, most popular first (LoadBotNames).
 	FileBotNames []string
 
+	// heard is what each agent has been told of each table (heard.go).
+	heard hearing
+
 	uiEventBudget eventBudget
 	readiness     readiness
 }

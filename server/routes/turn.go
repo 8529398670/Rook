@@ -9,7 +9,6 @@ import (
 	fiber "github.com/gofiber/fiber/v3"
 
 	game "rook/server/game"
-	security "rook/server/security"
 	tables "rook/server/tables"
 )
 
@@ -24,16 +23,16 @@ import (
 // clients give a tool call.
 const maxTurnWait = 20
 
-// waitRequest is embedded by the moves: wait makes the answer the next turn.
+// waitRequest is embedded by the moves: wait makes the answer a turn.
 type waitRequest struct {
-	Wait int `json:"wait,omitempty" jsonschema:"minimum=0,maximum=20" jsonschema_description:"Send 20 when playing for someone: wait up to this many seconds for their next decision, and answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table." error:"wait must be 0-20"`
+	Wait int `json:"wait,omitempty" jsonschema:"minimum=0,maximum=20" jsonschema_description:"Send 20 when playing for someone: answer like GET /api/tables/{table_id}/turn (wait_for_turn) instead of with the whole table. A tool answers as soon as there is news, a plain HTTP call at their next decision or after this many seconds." error:"wait must be 0-20"`
 	Teach bool `json:"teach,omitempty" jsonschema_description:"With wait: add a lesson to the answer, as wait_for_turn does."`
 }
 
 type getTurnIn struct {
 	pathTableID
-	Wait  *int `json:"wait,omitempty" query:"wait" jsonschema:"minimum=0,maximum=20" jsonschema_description:"Seconds to wait for a decision to be needed. Default 20; 0 answers at once." error:"wait must be 0-20"`
-	Since int  `json:"since,omitempty" query:"since" jsonschema:"minimum=0" jsonschema_description:"The cursor of the last answer: happened then starts after it. Left out, it starts after your own last move." error:"since must be 0 or more"`
+	Wait  *int `json:"wait,omitempty" query:"wait" jsonschema:"minimum=0,maximum=20" jsonschema_description:"The most seconds to wait for news or a decision. Default 20; 0 answers at once." error:"wait must be 0-20"`
+	Since int  `json:"since,omitempty" query:"since" jsonschema:"minimum=0" jsonschema_description:"The cursor of an answer, to hear again what came after it. Left out, a tool tells what this key has not heard yet, and a plain HTTP call what came after your own last move." error:"since must be 0 or more"`
 	Teach bool `json:"teach,omitempty" query:"teach" jsonschema_description:"Add lesson, to teach this player: what a careful player would have counted by now, and the strategy that fits this turn."`
 }
 
@@ -93,6 +92,7 @@ type Turn struct {
 	Todo     string       `json:"todo"`
 	YourTurn bool         `json:"your_turn"`
 	Happened []string     `json:"happened"`
+	Showing  []turnShowing `json:"showing,omitempty" jsonschema_description:"To an agent: what has happened that the player's screen has not shown yet, the first to appear first. Never say it early. It is not told again."`
 	Cursor   int          `json:"cursor"`
 	Players  []turnPlayer `json:"players,omitempty"`
 	Hand     []string     `json:"hand,omitempty"`
@@ -104,16 +104,19 @@ type Turn struct {
 	Taken    *turnPoints  `json:"points_this_hand,omitempty"`
 	Score    *turnPoints  `json:"score,omitempty"`
 	PlayTo   int          `json:"play_to"`
-	Rules    tableRules   `json:"rules"`
+	Rules    *tableRules  `json:"rules,omitempty" jsonschema_description:"Left out of an answer to an agent that has nothing to decide."`
 	Lesson   *lesson      `json:"lesson,omitempty"`
 }
 
 // @route("GET /api/tables/{table_id}/turn", summary="Play: wait for your turn", tag="Tables",
-//     description="Waits until this player has something to decide, then answers with say, sentences to read out: what "
-//         "happened since their last move and what they can do now. todo names the decision: bid, bury, play, "
-//         "continue (next hand), start (deal), fill_seats, held, over or watching. On wait, others are still "
-//         "playing: call it again. hand and can_play name the cards as people say them, such as green 14 or the "
-//         "Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. "
+//     description="Waits for something to tell this player, then answers with say, sentences to read out: what "
+//         "happened and what they can do now. As a tool it answers each time something happens and tells each thing "
+//         "once; over plain HTTP it answers when they have something to decide. todo names the decision: bid, bury, "
+//         "play, continue (next hand), start (deal), fill_seats, held, over or watching. On wait there is nothing to "
+//         "decide yet: tell the news and call it again. showing is news their screen shows only in in_ms "
+//         "milliseconds, such as the score while the last trick still lies there: never say it before then. The next "
+//         "decision comes once the screen has shown it all. hand and can_play name the cards as people say them, such "
+//         "as green 14 or the Rook, and the moves take them that way. players has each seat's number and team, and who it is to you. "
 //         "rules has the order cards rank in, the points on each, and how the game is played at this table. To "
 //         "teach while playing, send teach.",
 //     mcp="wait_for_turn", read_only=True, call=throughRoute,
@@ -121,6 +124,10 @@ type Turn struct {
 func ( handlers *Handlers ) GetTurn( c fiber.Ctx , in *getTurnIn ) ( err error ) {
 	seconds := maxTurnWait
 	if in.Wait != nil { seconds = *in.Wait }
+	if agent , ok := agentAt( c , in.TableID ); ok {
+		err = handlers.answerAgent( c , in.TableID , agent , seconds , 0 , in.Since , in.Teach )
+		return
+	}
 	err = handlers.answerTurn( c , in.TableID , seconds , in.Since , in.Teach )
 	return
 }
@@ -130,6 +137,10 @@ func ( handlers *Handlers ) GetTurn( c fiber.Ctx , in *getTurnIn ) ( err error )
 func ( handlers *Handlers ) moveResult( c fiber.Ctx , id string , asked waitRequest , cursor int , action_err error ) ( err error ) {
 	if action_err != nil || asked.Wait <= 0 {
 		err = handlers.tableResult( c , id , action_err )
+		return
+	}
+	if agent , ok := agentAt( c , id ); ok {
+		err = handlers.answerAgent( c , id , agent , asked.Wait , cursor , 0 , asked.Teach )
 		return
 	}
 	err = handlers.answerTurn( c , id , asked.Wait , cursor , asked.Teach )
@@ -150,15 +161,14 @@ func lastEvent( view *game.View ) ( seq int ) {
 }
 
 // answerTurn waits on the table's doorbell, as a page's stream does, until
-// the caller has a decision to make or the time is up. Waiting counts as
+// the caller has a decision to make or the time is up. An agent's tools are
+// answered by answerAgent instead (turn_agent.go). Waiting counts as
 // being at the table: the others see the seat as online.
 func ( handlers *Handlers ) answerTurn( c fiber.Ctx , id string , seconds int , since int , teach bool ) ( err error ) {
 	hub , viewer := handlers.hub( c ) , viewerFrom( c )
 	var notify chan struct{}
 	if seconds > 0 {
-		user_id , invisible := viewer.User.ID , viewer.Admin
-		if actor := security.ActorFrom( c ); actor != nil && actor.Viewing() { user_id , invisible = 0 , true }
-		subscriber , subscribe_err := hub.SubscribeTable( id , user_id , invisible )
+		subscriber , subscribe_err := handlers.waitAt( c , id )
 		if subscribe_err != nil {
 			err = handlers.tableError( c , subscribe_err )
 			return
@@ -355,15 +365,8 @@ func ( tell *teller ) event( event game.Event ) ( text string ) {
 // since is left out or is from a game before this one.
 func ( tell *teller ) happened( since int ) ( lines []string ) {
 	lines = []string{}
-	events := tell.view.Game.Events
-	if since <= 0 || since > lastEvent( tell.view.Game ) {
-		since = 0
-		for _ , event := range events {
-			own := event.Kind == "bid" || event.Kind == "pass" || event.Kind == "trump" || event.Kind == "play"
-			if own && event.Seat == tell.view.You { since = event.Seq }
-		}
-	}
-	for _ , event := range events {
+	since = tell.startOf( since )
+	for _ , event := range tell.view.Game.Events {
 		if event.Seq <= since { continue }
 		if line := tell.event( event ); line != "" { lines = append( lines , line ) }
 	}
@@ -415,9 +418,19 @@ func ( tell *teller ) waitingFor() ( names []string ) {
 }
 
 func ( handlers *Handlers ) turnOf( view *tables.TableView , since int ) ( turn Turn ) {
-	tell := &teller{ handlers: handlers , view: view }
-	todo := turnTodo( view )
-	turn = Turn{ TableID: view.ID , Table: view.Name , Todo: todo , Happened: []string{} , PlayTo: view.Options.PlayTo , Rules: handlers.rulesOf( view.Options ) }
+	var happened []string
+	if view.You >= 0 && view.Game != nil {
+		tell := &teller{ handlers: handlers , view: view }
+		happened = tell.happened( since )
+	}
+	turn = handlers.turnWith( view , turnTodo( view ) , happened )
+	return
+}
+
+// turnWith is the turn that asks for todo and tells what happened.
+func ( handlers *Handlers ) turnWith( view *tables.TableView , todo string , happened []string ) ( turn Turn ) {
+	tell , rules := &teller{ handlers: handlers , view: view } , handlers.rulesOf( view.Options )
+	turn = Turn{ TableID: view.ID , Table: view.Name , Todo: todo , Happened: append( []string{} , happened... ) , PlayTo: view.Options.PlayTo , Rules: &rules }
 	turn.YourTurn = todo == todoBid || todo == todoBury || todo == todoPlay || todo == todoContinue
 	// A watcher's perspective is a seat that is not theirs: get_table shows
 	// them what they may see.
@@ -431,7 +444,6 @@ func ( handlers *Handlers ) turnOf( view *tables.TableView , since int ) ( turn 
 	if view.You >= 0 && view.Game != nil {
 		state := view.Game
 		turn.Cursor = lastEvent( state )
-		turn.Happened = tell.happened( since )
 		turn.Hand , turn.PickedUp , turn.CanPlay = tell.cards( state.Hand ) , tell.cards( state.PickedUp ) , tell.cards( tell.legal() )
 		for _ , play := range state.Trick.Plays {
 			turn.Trick = append( turn.Trick , turnCard{ Seat: play.Seat , Player: tell.name( play.Seat ) , Card: tell.card( play.Card ) } )
